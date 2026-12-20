@@ -1,0 +1,401 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/kinetic_bg"
+    android:orientation="vertical"
+    android:padding="18dp">
+
+    <!-- Top Bar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageButton
+            android:id="@+id/btn_back_quicklog"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_circle_icon_btn"
+            android:contentDescription="رجوع"
+            android:padding="10dp"
+            android:src="@drawable/ic_back"
+            app:tint="@color/kinetic_ink" />
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/cairo_bold"
+                android:text="تسجيل وجبة"
+                android:textColor="@color/kinetic_ink"
+                android:textSize="22sp" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="أكل مصري أوفلاين، حساب بالعامية، باركود، أو يدوي"
+                android:textColor="@color/kinetic_muted"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Meal Slot Chips -->
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/chip_group_meal_slot"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chip_slot_breakfast"
+            style="@style/Widget.Kinetic.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="فطار" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chip_slot_lunch"
+            style="@style/Widget.Kinetic.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="غداء" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chip_slot_dinner"
+            style="@style/Widget.Kinetic.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="عشاء" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chip_slot_snack"
+            style="@style/Widget.Kinetic.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="سناك" />
+    </com.google.android.material.chip.ChipGroup>
+
+    <!-- 3-Tab Clean Mode Switcher -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_plate_card"
+        android:orientation="horizontal"
+        android:padding="4dp">
+        <TextView
+            android:id="@+id/tab_ql_egypt"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pill_signal"
+            android:fontFamily="@font/cairo_bold"
+            android:gravity="center"
+            android:text="الأكل المصري"
+            android:textColor="@color/kinetic_signal"
+            android:textSize="12sp" />
+        <TextView
+            android:id="@+id/tab_ql_text"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:fontFamily="@font/cairo_bold"
+            android:gravity="center"
+            android:text="حساب بالعامية"
+            android:textColor="@color/kinetic_muted"
+            android:textSize="12sp" />
+        <TextView
+            android:id="@+id/tab_ql_barcode"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:fontFamily="@font/cairo_bold"
+            android:gravity="center"
+            android:text="باركود / يدوي"
+            android:textColor="@color/kinetic_muted"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- PANEL 1: EGYPTIAN/ARABIC FOODS CATALOG -->
+    <LinearLayout
+        android:id="@+id/panel_ql_egypt"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+        <EditText
+            android:id="@+id/et_food_search"
+            style="@style/Widget.Kinetic.Input"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:drawableStart="@drawable/ic_search"
+            android:drawablePadding="8dp"
+            android:hint="ابحث: فول، طعمية، فراخ، أرز، بيض، جبنة قريش..."
+            android:singleLine="true" />
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_local_foods"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1" />
+    </LinearLayout>
+
+    <!-- PANEL 2: FREE-TEXT COLLOQUIAL ESTIMATOR -->
+    <LinearLayout
+        android:id="@+id/panel_ql_text"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_plate_card"
+            android:orientation="vertical"
+            android:padding="14dp">
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/cairo_bold"
+                android:text="اوصف وجبتك بالعامية"
+                android:textColor="@color/kinetic_ink"
+                android:textSize="14sp" />
+            <EditText
+                android:id="@+id/et_meal_text"
+                style="@style/Widget.Kinetic.Input"
+                android:layout_width="match_parent"
+                android:layout_height="84dp"
+                android:layout_marginTop="8dp"
+                android:gravity="top"
+                android:hint="مثال: طبق فول بالزيت الحار وبيضتين مسلوقين ورغيف بلدي"
+                android:paddingTop="12dp" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_estimate_meal"
+                style="@style/Widget.Kinetic.PrimaryButton"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="10dp"
+                android:text="احسب السعرات والبروتين" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- PANEL 3: BARCODE + MANUAL ENTRY -->
+    <ScrollView
+        android:id="@+id/panel_ql_barcode"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:visibility="gone">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_plate_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="بحث برقم الباركود (Open Food Facts / USDA)"
+                    android:textColor="@color/kinetic_ink"
+                    android:textSize="13sp" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+                    <EditText
+                        android:id="@+id/et_barcode"
+                        style="@style/Widget.Kinetic.Input"
+                        android:layout_width="0dp"
+                        android:layout_height="48dp"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        android:hint="رقم الباركود"
+                        android:inputType="number"
+                        android:singleLine="true" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_lookup_barcode"
+                        style="@style/Widget.Kinetic.PrimaryButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:text="بحث" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_plate_card"
+                android:orientation="vertical"
+                android:padding="14dp">
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="أو أدخل وجبتك يدوياً"
+                    android:textColor="@color/kinetic_ink"
+                    android:textSize="13sp" />
+                <EditText
+                    android:id="@+id/et_man_name"
+                    style="@style/Widget.Kinetic.Input"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="8dp"
+                    android:hint="اسم الوجبة"
+                    android:singleLine="true" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+                    <EditText
+                        android:id="@+id/et_man_cal"
+                        style="@style/Widget.Kinetic.Input"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:hint="سعرات"
+                        android:inputType="number" />
+                    <EditText
+                        android:id="@+id/et_man_prot"
+                        style="@style/Widget.Kinetic.Input"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:hint="بروتين جم"
+                        android:inputType="numberDecimal" />
+                </LinearLayout>
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+                    <EditText
+                        android:id="@+id/et_man_carb"
+                        style="@style/Widget.Kinetic.Input"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:hint="كارب جم"
+                        android:inputType="numberDecimal" />
+                    <EditText
+                        android:id="@+id/et_man_fat"
+                        style="@style/Widget.Kinetic.Input"
+                        android:layout_width="0dp"
+                        android:layout_height="46dp"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:hint="دهون جم"
+                        android:inputType="numberDecimal" />
+                </LinearLayout>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_apply_manual"
+                    style="@style/Widget.Kinetic.SecondaryButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    android:text="تجهيز الوجبة للحفظ" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Selected Preview + Portion Multiplier + Save CTA -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_hero_card"
+        android:orientation="vertical"
+        android:padding="12dp">
+
+        <TextView
+            android:id="@+id/tv_log_result"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/cairo_semibold"
+            android:text="اختار وجبة بالأعلى لتجهيزها."
+            android:textColor="@color/kinetic_ink_secondary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:id="@+id/portion_controls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/btn_mult_half"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input_field"
+                android:gravity="center"
+                android:text="0.5×"
+                android:textColor="@color/kinetic_ink"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/btn_mult_one"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_signal"
+                android:gravity="center"
+                android:text="1×"
+                android:textColor="@color/kinetic_signal"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/btn_mult_one_half"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input_field"
+                android:gravity="center"
+                android:text="1.5×"
+                android:textColor="@color/kinetic_ink"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/btn_mult_two"
+                android:layout_width="0dp"
+                android:layout_height="32dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input_field"
+                android:gravity="center"
+                android:text="2×"
+                android:textColor="@color/kinetic_ink"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_save_food_log"
+            style="@style/Widget.Kinetic.PrimaryButton"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:text="احفظ في سجل اليوم ✓" />
+    </LinearLayout>
+</LinearLayout>

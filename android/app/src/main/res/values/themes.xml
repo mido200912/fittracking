@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Kinetic" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/kinetic_signal</item>
+        <item name="colorOnPrimary">@color/kinetic_on_signal</item>
+        <item name="colorSurface">@color/kinetic_surface</item>
+        <item name="colorOnSurface">@color/kinetic_ink</item>
+        <item name="colorSurfaceVariant">@color/kinetic_surface_alt</item>
+        <item name="colorOnSurfaceVariant">@color/kinetic_muted</item>
+        <item name="colorOutline">@color/kinetic_hairline</item>
+        <item name="android:windowBackground">@color/kinetic_bg</item>
+        <item name="android:statusBarColor">@color/kinetic_bg</item>
+        <item name="android:navigationBarColor">@color/kinetic_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">@font/font_cairo</item>
+        <item name="fontFamily">@font/font_cairo</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColorHint">@color/kinetic_muted</item>
+        <item name="android:textColor">@color/kinetic_ink</item>
+    </style>
+
+    <style name="Widget.Kinetic.PrimaryButton" parent="Widget.Material3.Button">
+        <item name="backgroundTint">@color/kinetic_signal</item>
+        <item name="android:textColor">@color/kinetic_on_signal</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">50dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/cairo_bold</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="Widget.Kinetic.SecondaryButton" parent="Widget.Material3.Button.TonalButton">
+        <item name="backgroundTint">@color/kinetic_surface_raised</item>
+        <item name="android:textColor">@color/kinetic_ink</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">50dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/cairo_bold</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+
+    <style name="Widget.Kinetic.GhostButton" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="strokeColor">@color/kinetic_hairline</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="android:textColor">@color/kinetic_ink</item>
+        <item name="cornerRadius">16dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">@font/cairo_semibold</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="Widget.Kinetic.Input" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_input_field</item>
+        <item name="android:textColor">@color/kinetic_ink</item>
+        <item name="android:textColorHint">@color/kinetic_muted</item>
+        <item name="android:fontFamily">@font/cairo_regular</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:minHeight">50dp</item>
+    </style>
+
+    <style name="Widget.Kinetic.Chip" parent="Widget.Material3.Chip.Filter">
+        <item name="chipBackgroundColor">@color/chip_bg_selector</item>
+        <item name="android:textColor">@color/chip_text_selector</item>
+        <item name="chipStrokeColor">@color/kinetic_hairline</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipCornerRadius">20dp</item>
+        <item name="checkedIconVisible">false</item>
+        <item name="android:fontFamily">@font/cairo_semibold</item>
+    </style>
+
+    <style name="Widget.Kinetic.BottomNav.ActiveIndicator" parent="Widget.Material3.BottomNavigationView.ActiveIndicator">
+        <item name="android:color">@color/kinetic_signal_soft</item>
+        <item name="android:height">32dp</item>
+        <item name="android:width">54dp</item>
+    </style>
+</resources>

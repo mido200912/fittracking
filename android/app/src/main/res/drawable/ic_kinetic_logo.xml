@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cast-iron rounded tile -->
+    <path
+        android:fillColor="#14191F"
+        android:pathData="M24,0h60c13.25,0 24,10.75 24,24v60c0,13.25 -10.75,24 -24,24H24C10.75,108 0,97.25 0,84V24C0,10.75 10.75,0 24,0z" />
+    <!-- Track lane kinetic mark (two bold parallel angled bars) -->
+    <path
+        android:fillColor="#E8541E"
+        android:pathData="M34,76 L49,32 L61,32 L46,76 Z" />
+    <path
+        android:fillColor="#F6F7F4"
+        android:pathData="M56,76 L66,46 L78,46 L68,76 Z" />
+</vector>

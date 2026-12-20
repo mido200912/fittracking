@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/kinetic_bg"
+    android:orientation="vertical">
+
+    <!-- Header + 4-Tab Segmented Workspace Switcher -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="10dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/cairo_bold"
+            android:text="المدرب الشخصي"
+            android:textColor="@color/kinetic_ink"
+            android:textSize="24sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="برامج تدريب، خطط وجبات، اقتراح أكلات، وإجابات مخصصة لبياناتك"
+            android:textColor="@color/kinetic_muted"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_plate_card"
+            android:orientation="horizontal"
+            android:padding="4dp">
+            <TextView
+                android:id="@+id/tab_coach_workout"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_signal"
+                android:fontFamily="@font/cairo_bold"
+                android:gravity="center"
+                android:text="تمارين"
+                android:textColor="@color/kinetic_signal"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tab_coach_meals"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:fontFamily="@font/cairo_bold"
+                android:gravity="center"
+                android:text="خطة أكل"
+                android:textColor="@color/kinetic_muted"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tab_coach_search"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:fontFamily="@font/cairo_bold"
+                android:gravity="center"
+                android:text="بحث وجبات"
+                android:textColor="@color/kinetic_muted"
+                android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tab_coach_ask"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:fontFamily="@font/cairo_bold"
+                android:gravity="center"
+                android:text="اسأل الكابتن"
+                android:textColor="@color/kinetic_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="18dp"
+            android:paddingEnd="18dp"
+            android:paddingBottom="28dp">
+
+            <!-- TAB 1: WORKOUT PLAN BUILDER -->
+            <LinearLayout
+                android:id="@+id/panel_coach_workout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_hero_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="تصميم جدول تمارين أسبوعي"
+                    android:textColor="@color/kinetic_ink"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="عدد أيام التمرين في الأسبوع"
+                    android:textColor="@color/kinetic_muted"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chip_group_days"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_days_3"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="3 أيام" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_days_4"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="4 أيام" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_days_5"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="5 أيام" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_days_6"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="6 أيام" />
+                </com.google.android.material.chip.ChipGroup>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="المعدات المتاحة"
+                    android:textColor="@color/kinetic_muted"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chip_group_equip"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_eq_gym"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="جيم كامل" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_eq_home"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="دمبل في البيت" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_eq_body"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="وزن الجسم" />
+                </com.google.android.material.chip.ChipGroup>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_build_workout"
+                    style="@style/Widget.Kinetic.PrimaryButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="14dp"
+                    android:text="أنشئ جدول التمارين كقوائم تشغيل ▶" />
+            </LinearLayout>
+
+            <!-- TAB 2: MEAL PLAN BUILDER -->
+            <LinearLayout
+                android:id="@+id/panel_coach_meals"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_hero_card"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="تجهيز خطة وجبات يومية كاملة"
+                    android:textColor="@color/kinetic_ink"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="مبنية على سعراتك وبروتينك وحساسيتك المسجّلة وتُحفظ مباشرة في البرامج."
+                    android:textColor="@color/kinetic_muted"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chip_group_diet"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    app:selectionRequired="true"
+                    app:singleSelection="true">
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_diet_hp"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="بروتين عالي" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_diet_egypt"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="مصري اقتصادي" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_diet_balanced"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="متوازن" />
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_diet_lowcarb"
+                        style="@style/Widget.Kinetic.Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="لو كارب" />
+                </com.google.android.material.chip.ChipGroup>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_build_meals"
+                    style="@style/Widget.Kinetic.PrimaryButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="14dp"
+                    android:text="صمّم خطة الوجبات اليومية ✓" />
+            </LinearLayout>
+
+            <!-- TAB 3: HEALTHY MEAL SEARCH -->
+            <LinearLayout
+                android:id="@+id/panel_coach_search"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_hero_card"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="ابحث عن وجبات صحية تناسب باقي سعراتك"
+                    android:textColor="@color/kinetic_ink"
+                    android:textSize="16sp" />
+
+                <EditText
+                    android:id="@+id/et_meal_search_query"
+                    style="@style/Widget.Kinetic.Input"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="10dp"
+                    android:hint="مثال: عشاء سريع بـ 35 جم بروتين أو فراخ وشوفان"
+                    android:singleLine="true" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_search_meals"
+                    style="@style/Widget.Kinetic.PrimaryButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="52dp"
+                    android:layout_marginTop="12dp"
+                    android:text="اقترح وجبات صحية الآن" />
+            </LinearLayout>
+
+            <!-- TAB 4: ASK COACH + WEEKLY CHECK-IN -->
+            <LinearLayout
+                android:id="@+id/panel_coach_ask"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_hero_card"
+                android:orientation="vertical"
+                android:padding="16dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="اسأل الكابتن مباشرة"
+                    android:textColor="@color/kinetic_ink"
+                    android:textSize="16sp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:scrollbars="none">
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+                        <TextView
+                            android:id="@+id/chip_q1"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_pill_subtle"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
+                            android:text="أفضل وجبة قبل التمرين؟"
+                            android:textColor="@color/kinetic_ink_secondary"
+                            android:textSize="11sp" />
+                        <TextView
+                            android:id="@+id/chip_q2"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/bg_pill_subtle"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
+                            android:text="إزاي أحافظ على عضلي في التنشيف؟"
+                            android:textColor="@color/kinetic_ink_secondary"
+                            android:textSize="11sp" />
+                        <TextView
+                            android:id="@+id/chip_q3"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_pill_subtle"
+                            android:paddingStart="10dp"
+                            android:paddingEnd="10dp"
+                            android:paddingTop="6dp"
+                            android:paddingBottom="6dp"
+                            android:text="بديل السكوات لمشكلة الركبة؟"
+                            android:textColor="@color/kinetic_ink_secondary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <EditText
+                    android:id="@+id/et_coach_question"
+                    style="@style/Widget.Kinetic.Input"
+                    android:layout_width="match_parent"
+                    android:layout_height="90dp"
+                    android:layout_marginTop="10dp"
+                    android:gravity="top"
+                    android:hint="اكتب سؤالك في التمرين أو التغذية..."
+                    android:paddingTop="12dp"
+                    android:paddingBottom="12dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_ask_coach"
+                        style="@style/Widget.Kinetic.PrimaryButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:text="إرسال" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_weekly_checkin"
+                        style="@style/Widget.Kinetic.GhostButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="مراجعة الأسبوع" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Loading Spinner -->
+            <ProgressBar
+                android:id="@+id/pb_coach_loading"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="14dp"
+                android:indeterminateTint="@color/kinetic_signal"
+                android:visibility="gone" />
+
+            <!-- Output Summary & Interactive Cards -->
+            <TextView
+                android:id="@+id/tv_coach_output"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_plate_card"
+                android:lineSpacingExtra="5dp"
+                android:padding="15dp"
+                android:text="اختار من التبويبات بالأعلى — كل الخطط بتتحفظ تلقائياً في قوائم التشغيل."
+                android:textColor="@color/kinetic_ink_secondary"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/coach_results_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical" />
+
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</LinearLayout>

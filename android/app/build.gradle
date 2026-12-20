@@ -1,0 +1,93 @@
+plugins {
+    id 'com.android.application'
+}
+
+def googleWebClientId = System.getenv("GOOGLE_CLIENT_ID") ?: ""
+if (googleWebClientId.isEmpty()) {
+    def envFile = rootProject.file("../backend/.env")
+    if (envFile.exists()) {
+        envFile.eachLine { line ->
+            if (line.startsWith("GOOGLE_CLIENT_ID=")) {
+                googleWebClientId = line.substring("GOOGLE_CLIENT_ID=".length()).trim()
+            }
+        }
+    }
+}
+
+android {
+    namespace 'com.kinetic.app'
+    compileSdk 35
+    buildToolsVersion "35.0.0"
+
+    defaultConfig {
+        applicationId "com.kinetic.app"
+        minSdk 24
+        targetSdk 35
+        versionCode 2
+        versionName "2.0.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables.useSupportLibrary = true
+        buildConfigField "String", "API_BASE_URL", "\"https://kinetic-api-three.vercel.app/\""
+        buildConfigField "String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId}\""
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            minifyEnabled false
+            applicationIdSuffix ".debug"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        viewBinding true
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.2.0'
+    implementation 'androidx.recyclerview:recyclerview:1.3.2'
+    implementation 'androidx.coordinatorlayout:coordinatorlayout:1.2.0'
+    implementation 'androidx.fragment:fragment:1.8.5'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel:2.8.7'
+    implementation 'androidx.lifecycle:lifecycle-livedata:2.8.7'
+    implementation 'com.google.android.material:material:1.12.0'
+
+    // Room 2.x (Java annotationProcessor)
+    def room_version = "2.6.1"
+    implementation "androidx.room:room-runtime:$room_version"
+    annotationProcessor "androidx.room:room-compiler:$room_version"
+
+    // Networking & JSON
+    implementation 'com.squareup.retrofit2:retrofit:2.11.0'
+    implementation 'com.squareup.retrofit2:converter-gson:2.11.0'
+    implementation 'com.google.code.gson:gson:2.11.0'
+
+    // Background Sync & Prefetch
+    implementation 'androidx.work:work-runtime:2.10.0'
+
+    // Exercise Media
+    implementation 'com.github.bumptech.glide:glide:4.16.0'
+    annotationProcessor 'com.github.bumptech.glide:compiler:4.16.0'
+
+    // Secure token storage (Google Tink — replaces deprecated EncryptedSharedPreferences)
+    implementation 'com.google.crypto.tink:tink-android:1.15.0'
+
+    // Google Sign-In (OAuth ID token -> POST /api/v1/auth/google)
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
+
+    testImplementation 'junit:junit:4.13.2'
+}

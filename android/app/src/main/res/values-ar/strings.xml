@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">كينتيك</string>
+    <string name="widget_name">جدول كينتيك اليوم</string>
+    <string name="nav_today">اليوم</string>
+    <string name="nav_playlists">البرامج</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="nav_coach">المدرب</string>
+    <string name="nav_spots">المطاعم</string>
+
+    <string name="remaining_today">متبقي لهدفك اليوم</string>
+    <string name="label_protein">بروتين</string>
+    <string name="label_carbs">كارب</string>
+    <string name="label_fat">دهون</string>
+    <string name="label_water">مياه</string>
+    <string name="unit_g">جم</string>
+    <string name="unit_kcal">سعرة</string>
+    <string name="unit_ml">مل</string>
+
+    <string name="streak_days">%1$d يوم متواصل</string>
+    <string name="action_log_meal">سجّل وجبة</string>
+    <string name="action_add_water">+250 مل</string>
+    <string name="action_start_session">ابدأ</string>
+    <string name="action_swap">بدّل التمرين</string>
+    <string name="action_build_plan">صمّم جدولي</string>
+    <string name="action_ask_coach">اسأل الكابتن</string>
+    <string name="action_weekly_review">مراجعة الأسبوع</string>
+    <string name="search_exercises">ابحث عن تمرين أو عضلة</string>
+    <string name="player_photos">صور</string>
+    <string name="player_video">فيديو</string>
+    <string name="player_rest_timer">وقت الراحة</string>
+    <string name="player_up_next">التالي في التمرينة</string>
+    <string name="player_finish">إنهاء التمرين</string>
+    <string name="empty_playlists">لا توجد قوائم بعد. أنشئ جدولك أو اختر تمرينة سريعة.</string>
+    <string name="dining_subtitle">مطاعم صحية قريبة منك بوجبات محسوبة السعرات والبروتين.</string>
+    <string name="widget_next_up">جدول اليوم</string>
+</resources>

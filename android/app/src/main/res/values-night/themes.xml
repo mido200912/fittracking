@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Kinetic" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/kinetic_signal</item>
+        <item name="colorOnPrimary">@color/kinetic_on_signal</item>
+        <item name="colorSurface">@color/kinetic_surface</item>
+        <item name="colorOnSurface">@color/kinetic_ink</item>
+        <item name="colorSurfaceVariant">@color/kinetic_surface_alt</item>
+        <item name="colorOnSurfaceVariant">@color/kinetic_muted</item>
+        <item name="colorOutline">@color/kinetic_hairline</item>
+        <item name="android:windowBackground">@color/kinetic_bg</item>
+        <item name="android:statusBarColor">@color/kinetic_bg</item>
+        <item name="android:navigationBarColor">@color/kinetic_surface</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:fontFamily">@font/font_cairo</item>
+        <item name="fontFamily">@font/font_cairo</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:textColorHint">@color/kinetic_muted</item>
+        <item name="android:textColor">@color/kinetic_ink</item>
+    </style>
+</resources>

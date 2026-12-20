@@ -1,0 +1,2 @@
+-keep class com.kinetic.app.data.local.** { *; }
+-keep class com.kinetic.app.data.remote.dto.** { *; }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kinetic_bg">#06080C</color>
+    <color name="kinetic_surface">#10151F</color>
+    <color name="kinetic_surface_alt">#161E2B</color>
+    <color name="kinetic_surface_raised">#1E2838</color>
+    <color name="kinetic_ink">#F5F8FC</color>
+    <color name="kinetic_ink_secondary">#B8C5D4</color>
+    <color name="kinetic_muted">#728296</color>
+    <color name="kinetic_hairline">#202B3A</color>
+</resources>

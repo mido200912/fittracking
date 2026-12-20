@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- KINETIC Obsidian & Signal Orange — Luxury Athletic Dark System -->
+    <color name="kinetic_bg">#06080C</color>
+    <color name="kinetic_surface">#10151F</color>
+    <color name="kinetic_surface_alt">#161E2B</color>
+    <color name="kinetic_surface_raised">#1E2838</color>
+    <color name="kinetic_ink">#F5F8FC</color>
+    <color name="kinetic_ink_secondary">#B8C5D4</color>
+    <color name="kinetic_muted">#728296</color>
+    <color name="kinetic_hairline">#202B3A</color>
+
+    <!-- Primary Olympic Signal Orange & Warm Solar Highlight -->
+    <color name="kinetic_signal">#FF5A1F</color>
+    <color name="kinetic_amber">#FF8A3D</color>
+    <color name="kinetic_signal_pressed">#DF4913</color>
+    <color name="kinetic_signal_soft">#261610</color>
+    <color name="kinetic_signal_stroke">#55FF5A1F</color>
+    <color name="kinetic_on_signal">#FFFFFF</color>
+
+    <!-- Functional Macro Palette -->
+    <color name="macro_protein">#3B82F6</color>
+    <color name="macro_protein_soft">#112036</color>
+    <color name="macro_carbs">#F59E0B</color>
+    <color name="macro_carbs_soft">#291F0E</color>
+    <color name="macro_fat">#10B981</color>
+    <color name="macro_fat_soft">#0D261E</color>
+    <color name="macro_water">#06B6D4</color>
+    <color name="macro_water_soft">#0B242B</color>
+    <color name="macro_track">#1D2633</color>
+
+    <!-- Status -->
+    <color name="status_success">#10B981</color>
+    <color name="status_success_soft">#0D261E</color>
+    <color name="status_danger">#EF4444</color>
+    <color name="status_danger_soft">#2D1418</color>
+
+    <!-- Widget Surface -->
+    <color name="widget_bg">#0A0E14</color>
+    <color name="widget_card">#141B25</color>
+    <color name="widget_ink">#F5F8FC</color>
+    <color name="widget_muted">#8796A8</color>
+</resources>

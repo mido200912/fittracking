@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KINETIC</string>
+    <string name="widget_name">KINETIC Today</string>
+    <string name="nav_today">Today</string>
+    <string name="nav_playlists">Plans</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_coach">Coach</string>
+    <string name="nav_spots">Dining</string>
+
+    <string name="remaining_today">Remaining today</string>
+    <string name="label_protein">Protein</string>
+    <string name="label_carbs">Carbs</string>
+    <string name="label_fat">Fat</string>
+    <string name="label_water">Water</string>
+    <string name="unit_g">g</string>
+    <string name="unit_kcal">kcal</string>
+    <string name="unit_ml">ml</string>
+
+    <string name="streak_days">%1$d day streak</string>
+    <string name="action_log_meal">Quick meal</string>
+    <string name="action_add_water">+250 ml</string>
+    <string name="action_start_session">Start</string>
+    <string name="action_swap">Swap</string>
+    <string name="action_build_plan">Build my plan</string>
+    <string name="action_ask_coach">Ask coach</string>
+    <string name="action_weekly_review">Weekly check-in</string>
+    <string name="search_exercises">Search exercises or muscles</string>
+    <string name="player_photos">Photos</string>
+    <string name="player_video">Video</string>
+    <string name="player_rest_timer">Rest timer</string>
+    <string name="player_up_next">Up next</string>
+    <string name="player_finish">Finish session</string>
+    <string name="empty_playlists">No saved playlists yet. Start a session or build a new weekly split.</string>
+    <string name="dining_subtitle">Macro-friendly spots near you with ready-to-save orders.</string>
+    <string name="widget_next_up">Today schedule</string>
+</resources>
