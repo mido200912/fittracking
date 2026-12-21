@@ -60,18 +60,46 @@ export const discoverRestaurantsInputSchema = z.object({
   message: 'Provide either cityOrArea or lat/lon coordinates',
 });
 
+export const coachUserContextSchema = z
+  .object({
+    name: z.string().max(80).optional(),
+    gender: z.string().max(20).optional(),
+    age: z.number().min(12).max(100).optional(),
+    weightKg: z.number().min(25).max(300).optional(),
+    heightCm: z.number().min(100).max(250).optional(),
+    goal: z.string().max(30).optional(),
+    activityLevel: z.string().max(30).optional(),
+    dailyCalories: z.number().min(800).max(8000).optional(),
+    dailyProteinG: z.number().min(20).max(500).optional(),
+    dailyCarbsG: z.number().min(0).max(1000).optional(),
+    dailyFatG: z.number().min(0).max(400).optional(),
+    dailyWaterMl: z.number().min(500).max(10000).optional(),
+    consumedCaloriesToday: z.number().min(0).max(10000).optional(),
+    consumedProteinToday: z.number().min(0).max(600).optional(),
+    consumedCarbsToday: z.number().min(0).max(1200).optional(),
+    consumedFatToday: z.number().min(0).max(500).optional(),
+    waterMlToday: z.number().min(0).max(15000).optional(),
+    todayMeals: z.array(z.string().max(120)).max(20).optional(),
+    injuries: z.array(z.string().max(40)).max(15).optional(),
+    allergies: z.array(z.string().max(40)).max(15).optional(),
+    existingPlaylists: z.array(z.string().max(120)).max(15).optional(),
+    recentWeightsKg: z.array(z.number().min(25).max(300)).max(10).optional(),
+  })
+  .optional();
+
 export const coachAskInputSchema = z.object({
-  question: z.string().trim().min(2).max(300),
+  question: z.string().trim().min(1).max(1200),
   recentTurns: z
     .array(
       z.object({
         role: z.enum(['user', 'assistant']),
-        text: z.string().trim().max(300),
+        text: z.string().trim().max(1500),
       }),
     )
-    .max(4)
+    .max(12)
     .default([]),
-  lang: z.enum(['ar', 'en']).default('ar'),
+  userContext: coachUserContextSchema,
+  lang: z.enum(['ar', 'en']).default('en'),
 });
 
 export const weeklyCheckinInputSchema = z.object({
@@ -112,15 +140,15 @@ export const aiWorkoutProgramOutputSchema = z.object({
 });
 
 export const aiMealItemSchema = z.object({
-  mealSlot: z.enum(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']),
-  title: z.string().min(1).max(120),
-  scheduledTime: z.string().regex(/^\d{2}:\d{2}$/).default('12:00'),
-  calories: z.number().min(50).max(2500),
-  proteinG: z.number().min(0).max(200),
-  carbsG: z.number().min(0).max(350),
-  fatG: z.number().min(0).max(150),
-  ingredients: z.array(z.string().max(120)).min(1).max(15),
-  recipeSteps: z.array(z.string().max(200)).max(10).default([]),
+  mealSlot: z.enum(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']).catch('LUNCH'),
+  title: z.string().min(1).max(160),
+  scheduledTime: z.string().max(16).default('12:00'),
+  calories: z.coerce.number().min(30).max(3000),
+  proteinG: z.coerce.number().min(0).max(250),
+  carbsG: z.coerce.number().min(0).max(400).default(0),
+  fatG: z.coerce.number().min(0).max(180).default(0),
+  ingredients: z.array(z.string().max(150)).max(20).default([]),
+  recipeSteps: z.array(z.string().max(240)).max(12).default([]),
 });
 
 export const aiMealPlanOutputSchema = z.object({
@@ -175,19 +203,55 @@ export const aiDiscoverRestaurantsOutputSchema = z.object({
   restaurants: z.array(aiRestaurantRecommendationSchema).min(1).max(10),
 });
 
+export const aiCoachWorkoutActionSchema = z.object({
+  title: z.string().min(1).max(140),
+  description: z.string().max(300).default(''),
+  exercises: z
+    .array(
+      z.object({
+        exerciseId: z.string().max(120).default(''),
+        name: z.string().min(1).max(140),
+        sets: z.coerce.number().int().min(1).max(10).default(3),
+        repsRange: z.string().min(1).max(30).default('8-12'),
+        restSeconds: z.coerce.number().int().min(20).max(300).default(90),
+        notes: z.string().max(200).optional(),
+      }),
+    )
+    .min(1)
+    .max(12),
+});
+
+export const aiCoachMealPlanActionSchema = z.object({
+  title: z.string().min(1).max(140),
+  meals: z.array(aiMealItemSchema).min(1).max(6),
+});
+
 export const aiCoachAskOutputSchema = z.object({
-  summary: z.string().min(1).max(700),
+  summary: z.string().min(1).max(3500),
+  workoutPlaylist: aiCoachWorkoutActionSchema.nullable().optional().catch(null),
+  mealPlan: aiCoachMealPlanActionSchema.nullable().optional().catch(null),
+  restaurants: z.array(aiRestaurantRecommendationSchema).max(6).nullable().optional().catch(null),
+  suggestedFollowUps: z
+    .array(z.string().max(120))
+    .max(4)
+    .nullable()
+    .optional()
+    .transform((v) => v ?? [])
+    .catch([]),
   cards: z
     .array(
       z.object({
-        type: z.enum(['MEAL', 'RESTAURANT', 'EXERCISE', 'TIP']),
-        title: z.string().min(1).max(120),
-        subtitle: z.string().max(240).default(''),
+        type: z.enum(['MEAL', 'RESTAURANT', 'EXERCISE', 'TIP']).catch('TIP'),
+        title: z.string().min(1).max(140),
+        subtitle: z.string().max(280).default(''),
         payload: z.record(z.string(), z.unknown()).default({}),
       }),
     )
-    .max(5)
-    .default([]),
+    .max(6)
+    .nullable()
+    .optional()
+    .transform((v) => v ?? [])
+    .catch([]),
 });
 
 export const aiWeeklyCheckinOutputSchema = z.object({

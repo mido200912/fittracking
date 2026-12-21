@@ -251,7 +251,17 @@ private fun MainShell(sessionViewModel: AppSessionViewModel) {
                         3 -> CoachScreen(
                             repository = sessionViewModel.repository,
                             language = state.language,
+                            messages = state.coachMessages,
+                            busy = state.coachBusy,
+                            errorMsg = state.coachError,
+                            onSendMessage = { msg -> sessionViewModel.sendCoachMessage(msg, state.language.code) },
+                            onNewChat = sessionViewModel::startNewCoachChat,
+                            onWorkoutSaved = sessionViewModel::markCoachWorkoutSaved,
+                            onMealPlanSaved = sessionViewModel::markCoachMealPlanSaved,
+                            onMealLogged = sessionViewModel::markCoachMealLogged,
+                            onRestaurantSaved = sessionViewModel::markCoachRestaurantSaved,
                             onOpenPlaylist = { pid -> overlay = MainOverlay.PlaylistDetail(pid) },
+                            onStartWorkout = { pid -> overlay = MainOverlay.ActiveWorkout(pid) },
                             onDataChanged = { refreshTick++ },
                         )
 

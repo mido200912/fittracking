@@ -16,7 +16,7 @@ enum class AppLanguage(val code: String) {
 }
 
 @Immutable
-data class AppStrings(
+class AppStrings(
     val language: AppLanguage,
     val brandName: String,
     val brandTagline: String,
@@ -226,6 +226,19 @@ data class AppStrings(
     val coachDietHighProtein: String,
     val coachDietLowCarb: String,
     val coachDietBudget: String,
+    val coachNewChat: String,
+    val coachContextSynced: String,
+    val coachImportedDataTitle: String,
+    val coachWelcomeQuestion: String,
+    val coachInputHint: String,
+    val coachThinking: String,
+    val coachSaveAndOpen: String,
+    val coachSaveMealPlan: String,
+    val coachSavedLabel: String,
+    val coachStarterWorkout: String,
+    val coachStarterMeals: String,
+    val coachStarterDining: String,
+    val coachStarterReview: String,
 
     // Dining
     val diningTitle: String,
@@ -482,6 +495,19 @@ private val EnglishStrings = AppStrings(
     coachDietHighProtein = "High Protein",
     coachDietLowCarb = "Low Carb",
     coachDietBudget = "Budget Friendly",
+    coachNewChat = "New Chat",
+    coachContextSynced = "Live Data Connected",
+    coachImportedDataTitle = "Live Profile & Today's Stats Shared with Coach",
+    coachWelcomeQuestion = "How can I help you train or eat better today?",
+    coachInputHint = "Message your coach...",
+    coachThinking = "Thinking...",
+    coachSaveAndOpen = "Save & Open Playlist",
+    coachSaveMealPlan = "Save Meal Plan",
+    coachSavedLabel = "Saved",
+    coachStarterWorkout = "Build a workout playlist based on my body stats & injuries",
+    coachStarterMeals = "Create a meal plan for my remaining calories & protein today",
+    coachStarterDining = "Recommend healthy high-protein restaurants & orders near me",
+    coachStarterReview = "Analyze my logged meals, weight & macros today and advise me",
 
     diningTitle = "Healthy Dining",
     diningSubtitle = "High-protein restaurants and macro-friendly orders near you.",
@@ -734,6 +760,19 @@ private val ArabicStrings = AppStrings(
     coachDietHighProtein = "بروتين عالي",
     coachDietLowCarb = "قليل الكارب",
     coachDietBudget = "اقتصادي",
+    coachNewChat = "محادثة جديدة",
+    coachContextSynced = "بياناتك مربوطة لحظياً",
+    coachImportedDataTitle = "بياناتك الشخصية واليومية المستوردة للمدرب",
+    coachWelcomeQuestion = "أقدر أساعدك في إيه في تمرينك أو أكلك النهارده؟",
+    coachInputHint = "اكتب رسالتك للمدرب...",
+    coachThinking = "جاري التحضير...",
+    coachSaveAndOpen = "حفظ وفتح القائمة",
+    coachSaveMealPlan = "حفظ كخطة أكل",
+    coachSavedLabel = "تم الحفظ",
+    coachStarterWorkout = "اعملي قائمة تمارين على مقاس وزني وهدفي وإصاباتي",
+    coachStarterMeals = "صمّملي وجبات على باقي سعراتي وبروتيني النهارده",
+    coachStarterDining = "رشحلي مطاعم أكل صحي وأفضل طلبات عالية البروتين",
+    coachStarterReview = "راجع بياناتي وأكلي ووزني النهارده وقولي أعمل إيه",
 
     diningTitle = "مطاعم الأكل الصحي",
     diningSubtitle = "أفضل المطاعم الصحية والطلبات المحسوبة بالسعرات والبروتين.",

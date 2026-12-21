@@ -37,6 +37,9 @@ data class AppSessionState(
     val resendCooldownSec: Int = 0,
     val pendingShareCode: String? = null,
     val pendingStartTab: String? = null,
+    val coachMessages: List<CoachChatMessage> = emptyList(),
+    val coachBusy: Boolean = false,
+    val coachError: String? = null,
 )
 
 class AppSessionViewModel(
@@ -269,6 +272,94 @@ class AppSessionViewModel(
     fun finishOnboarding() {
         tokenStore.setOnboardingDone(true)
         _state.update { it.copy(route = SessionRoute.Main) }
+    }
+
+    fun sendCoachMessage(rawText: String, lang: String) {
+        val text = rawText.trim()
+        if (text.isEmpty() || _state.value.coachBusy) return
+
+        val history = _state.value.coachMessages.map { m ->
+            (if (m.isUser) "user" else "assistant") to m.text
+        }
+        val userMsg = CoachChatMessage(isUser = true, text = text)
+        _state.update {
+            it.copy(
+                coachMessages = it.coachMessages + userMsg,
+                coachBusy = true,
+                coachError = null,
+            )
+        }
+
+        viewModelScope.launch {
+            when (val res = repository.askCoach(question = text, lang = lang, recentTurns = history)) {
+                is ApiResult.Success -> {
+                    val reply = res.data
+                    val botMsg = CoachChatMessage(
+                        isUser = false,
+                        text = reply.summary,
+                        workoutPlaylist = reply.workoutPlaylist,
+                        mealPlan = reply.mealPlan,
+                        restaurants = reply.restaurants,
+                        followUps = reply.suggestedFollowUps,
+                        cards = reply.cards,
+                    )
+                    _state.update {
+                        it.copy(
+                            coachMessages = it.coachMessages + botMsg,
+                            coachBusy = false,
+                            coachError = null,
+                        )
+                    }
+                }
+                is ApiResult.Error -> {
+                    _state.update { it.copy(coachBusy = false, coachError = res.message) }
+                }
+            }
+        }
+    }
+
+    fun startNewCoachChat() {
+        _state.update { it.copy(coachMessages = emptyList(), coachBusy = false, coachError = null) }
+    }
+
+    fun markCoachWorkoutSaved(messageId: String, playlistId: String) {
+        _state.update { s ->
+            s.copy(
+                coachMessages = s.coachMessages.map { m ->
+                    if (m.id == messageId) m.copy(savedWorkoutPlaylistId = playlistId) else m
+                },
+            )
+        }
+    }
+
+    fun markCoachMealPlanSaved(messageId: String, playlistId: String) {
+        _state.update { s ->
+            s.copy(
+                coachMessages = s.coachMessages.map { m ->
+                    if (m.id == messageId) m.copy(savedMealPlaylistId = playlistId) else m
+                },
+            )
+        }
+    }
+
+    fun markCoachMealLogged(messageId: String, mealTitle: String) {
+        _state.update { s ->
+            s.copy(
+                coachMessages = s.coachMessages.map { m ->
+                    if (m.id == messageId) m.copy(loggedMealTitles = m.loggedMealTitles + mealTitle) else m
+                },
+            )
+        }
+    }
+
+    fun markCoachRestaurantSaved(messageId: String, restaurantName: String) {
+        _state.update { s ->
+            s.copy(
+                coachMessages = s.coachMessages.map { m ->
+                    if (m.id == messageId) m.copy(savedRestaurantNames = m.savedRestaurantNames + restaurantName) else m
+                },
+            )
+        }
     }
 
     fun signOut() {

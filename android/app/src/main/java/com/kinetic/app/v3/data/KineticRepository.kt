@@ -87,10 +87,49 @@ data class CoachAskCard(
     val subtitle: String,
 )
 
+data class CoachWorkoutExercise(
+    val exerciseId: String,
+    val name: String,
+    val sets: Int,
+    val repsRange: String,
+    val restSeconds: Int,
+    val imageUrl: String = "",
+)
+
+data class CoachWorkoutAction(
+    val title: String,
+    val description: String,
+    val exercises: List<CoachWorkoutExercise>,
+)
+
+data class CoachMealPlanAction(
+    val title: String,
+    val meals: List<CoachMealSuggestion>,
+)
+
 data class CoachAskResult(
     val summary: String,
     val cards: List<CoachAskCard>,
     val disclaimer: String,
+    val workoutPlaylist: CoachWorkoutAction? = null,
+    val mealPlan: CoachMealPlanAction? = null,
+    val restaurants: List<RestaurantSpot> = emptyList(),
+    val suggestedFollowUps: List<String> = emptyList(),
+)
+
+data class CoachChatMessage(
+    val id: String = UUID.randomUUID().toString(),
+    val isUser: Boolean,
+    val text: String,
+    val workoutPlaylist: CoachWorkoutAction? = null,
+    val mealPlan: CoachMealPlanAction? = null,
+    val restaurants: List<RestaurantSpot> = emptyList(),
+    val followUps: List<String> = emptyList(),
+    val cards: List<CoachAskCard> = emptyList(),
+    val savedWorkoutPlaylistId: String? = null,
+    val savedMealPlaylistId: String? = null,
+    val loggedMealTitles: Set<String> = emptySet(),
+    val savedRestaurantNames: Set<String> = emptySet(),
 )
 
 data class RestaurantSpot(
@@ -1033,12 +1072,76 @@ open class KineticRepository(
         }
     }
 
-    suspend fun askCoach(question: String, lang: String): ApiResult<CoachAskResult> = withContext(Dispatchers.IO) {
+    suspend fun askCoach(
+        question: String,
+        lang: String,
+        recentTurns: List<Pair<String, String>> = emptyList(),
+    ): ApiResult<CoachAskResult> = withContext(Dispatchers.IO) {
         try {
+            val today = DateUtils.today()
+            val profile = getOrDefaultProfile()
+            val todayLogs = dao.getFoodLogsForDate(today)
+            val consumedCal = dao.getTotalCaloriesForDate(today)
+            val consumedProt = dao.getTotalProteinForDate(today).roundToInt()
+            val consumedCarbs = dao.getTotalCarbsForDate(today).roundToInt()
+            val consumedFat = dao.getTotalFatForDate(today).roundToInt()
+            val waterMl = dao.getTotalWaterForDate(today)
+            val playlists = dao.allPlaylists
+            val recentWeights = dao.recentBodyMetrics.take(6).map { it.weightKg }
+            val currentYear = Calendar.getInstance().get(Calendar.YEAR)
+            val age = (currentYear - profile.birthYear).coerceIn(14, 90)
+
+            val userContext = JsonObject().apply {
+                if (profile.name.isNotBlank()) addProperty("name", profile.name)
+                addProperty("gender", profile.gender.ifBlank { "MALE" })
+                addProperty("age", age)
+                if (profile.weightKg >= 25.0) addProperty("weightKg", profile.weightKg)
+                if (profile.heightCm >= 100.0) addProperty("heightCm", profile.heightCm)
+                addProperty("goal", profile.goal.ifBlank { "MAINTAIN" })
+                addProperty("activityLevel", profile.activityLevel.ifBlank { "MODERATE" })
+                addProperty("dailyCalories", profile.dailyCalories.coerceIn(1000, 7000))
+                addProperty("dailyProteinG", profile.dailyProteinG.coerceIn(30, 450))
+                addProperty("dailyCarbsG", profile.dailyCarbsG.coerceIn(0, 900))
+                addProperty("dailyFatG", profile.dailyFatG.coerceIn(0, 350))
+                addProperty("dailyWaterMl", profile.dailyWaterMl.coerceIn(1000, 8000))
+                addProperty("consumedCaloriesToday", consumedCal)
+                addProperty("consumedProteinToday", consumedProt)
+                addProperty("consumedCarbsToday", consumedCarbs)
+                addProperty("consumedFatToday", consumedFat)
+                addProperty("waterMlToday", waterMl)
+                add("todayMeals", JsonArray().apply {
+                    todayLogs.take(15).forEach { add("${it.foodName} (${it.calories} kcal, ${it.proteinG.roundToInt()}g P)") }
+                })
+                add("injuries", JsonArray().apply {
+                    profile.injuriesCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { add(it) }
+                })
+                add("allergies", JsonArray().apply {
+                    profile.allergiesCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { add(it) }
+                })
+                add("existingPlaylists", JsonArray().apply {
+                    playlists.take(10).forEach { add("${it.title} (${it.type})") }
+                })
+                add("recentWeightsKg", JsonArray().apply {
+                    recentWeights.forEach { add(it) }
+                })
+            }
+
+            val turnsArr = JsonArray().apply {
+                recentTurns.takeLast(10).forEach { (role, text) ->
+                    add(JsonObject().apply {
+                        addProperty("role", role)
+                        addProperty("text", text.take(1200))
+                    })
+                }
+            }
+
             val body = JsonObject().apply {
                 addProperty("question", question.trim())
                 addProperty("lang", if (lang == "ar") "ar" else "en")
+                add("recentTurns", turnsArr)
+                add("userContext", userContext)
             }
+
             val res = api.askCoach(body).execute()
             if (res.isSuccessful && res.body() != null) {
                 val j = res.body()!!
@@ -1051,11 +1154,94 @@ open class KineticRepository(
                         subtitle = c.stringOr("subtitle", ""),
                     )
                 }
+
+                // Parse optional Workout Playlist action & enrich thumbnails from 898 local catalog
+                val wpObj = j.get("workoutPlaylist")?.takeIf { it.isJsonObject }?.asJsonObject
+                val workoutAction = wpObj?.let { w ->
+                    val exArr = w.getAsJsonArray("exercises") ?: JsonArray()
+                    val allCatalog = SeedCatalogLoader.loadExercises(context)
+                    val parsedEx = exArr.map { el ->
+                        val o = el.asJsonObject
+                        val exId = o.stringOr("exerciseId", "")
+                        val exName = o.stringOr("name", "Exercise")
+                        val matched = (if (exId.isNotBlank()) SeedCatalogLoader.findExerciseById(context, exId) else null)
+                            ?: allCatalog.firstOrNull { c ->
+                                (c.nameEn ?: "").equals(exName, ignoreCase = true) ||
+                                    (c.nameAr ?: "").equals(exName, ignoreCase = true) ||
+                                    (c.nameEn ?: "").contains(exName, ignoreCase = true) ||
+                                    exName.contains(c.nameEn ?: "___", ignoreCase = true)
+                            }
+                        CoachWorkoutExercise(
+                            exerciseId = matched?._id ?: exId,
+                            name = exName,
+                            sets = o.intOr("sets", 3).coerceIn(1, 10),
+                            repsRange = o.stringOr("repsRange", "8-12"),
+                            restSeconds = o.intOr("restSeconds", 90).coerceIn(20, 300),
+                            imageUrl = o.stringOr("imageUrl", "").ifBlank { matched?.imageUrls?.firstOrNull() ?: "" },
+                        )
+                    }
+                    if (parsedEx.isNotEmpty()) {
+                        CoachWorkoutAction(
+                            title = w.stringOr("title", "Custom Workout"),
+                            description = w.stringOr("description", ""),
+                            exercises = parsedEx,
+                        )
+                    } else null
+                }
+
+                // Parse optional Meal Plan action
+                val mpObj = j.get("mealPlan")?.takeIf { it.isJsonObject }?.asJsonObject
+                val mealPlanAction = mpObj?.let { mp ->
+                    val mealsArr = mp.getAsJsonArray("meals") ?: JsonArray()
+                    val parsedMeals = mealsArr.map { el ->
+                        val p = el.asJsonObject
+                        CoachMealSuggestion(
+                            mealSlot = p.stringOr("mealSlot", "LUNCH"),
+                            title = p.stringOr("title", "Meal"),
+                            scheduledTime = p.stringOr("scheduledTime", "13:00"),
+                            calories = p.intOr("calories", 0),
+                            proteinG = p.intOr("proteinG", 0),
+                            carbsG = p.intOr("carbsG", 0),
+                            fatG = p.intOr("fatG", 0),
+                            ingredients = p.stringList("ingredients"),
+                            recipeSteps = p.stringList("recipeSteps"),
+                        )
+                    }
+                    if (parsedMeals.isNotEmpty()) {
+                        CoachMealPlanAction(
+                            title = mp.stringOr("title", "Daily Meal Plan"),
+                            meals = parsedMeals,
+                        )
+                    } else null
+                }
+
+                // Parse optional Restaurants
+                val restArr = j.get("restaurants")?.takeIf { it.isJsonArray }?.asJsonArray
+                val restaurants = restArr?.map { el ->
+                    val r = el.asJsonObject
+                    RestaurantSpot(
+                        name = r.stringOr("name", "Healthy Spot"),
+                        area = r.stringOr("area", ""),
+                        recommendedOrder = r.stringOr("recommendedOrder", ""),
+                        estimatedCalories = r.intOr("estimatedCalories", 500),
+                        estimatedProteinG = r.intOr("estimatedProteinG", 40),
+                        priceTier = r.stringOr("priceTier", "MODERATE"),
+                        mapsUrl = r.stringOr("mapsUrl", ""),
+                        verifiedFromMap = r.boolOr("verifiedFromMap", false),
+                    )
+                }.orEmpty()
+
+                val followUps = j.stringList("suggestedFollowUps")
+
                 ApiResult.Success(
                     CoachAskResult(
-                        summary = j.stringOr("summary", ""),
+                        summary = j.stringOr("reply", j.stringOr("summary", "")),
                         cards = cards,
                         disclaimer = j.stringOr("disclaimer", ""),
+                        workoutPlaylist = workoutAction,
+                        mealPlan = mealPlanAction,
+                        restaurants = restaurants,
+                        suggestedFollowUps = followUps,
                     )
                 )
             } else {
@@ -1065,6 +1251,69 @@ open class KineticRepository(
         } catch (e: Exception) {
             ApiResult.Error("NETWORK", e.message ?: "Network error")
         }
+    }
+
+    suspend fun saveCoachWorkoutPlaylist(action: CoachWorkoutAction): PlaylistEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val pid = UUID.randomUUID().toString()
+        val pl = PlaylistEntity().apply {
+            id = pid
+            type = "WORKOUT"
+            title = action.title
+            description = action.description
+            source = "COACH"
+            updatedAt = now
+        }
+        dao.upsertPlaylist(pl)
+        val items = action.exercises.mapIndexed { idx, ex ->
+            PlaylistItemEntity().apply {
+                id = UUID.randomUUID().toString()
+                playlistId = pid
+                position = idx
+                itemType = "EXERCISE"
+                exerciseId = ex.exerciseId
+                title = ex.name
+                subtitle = "${ex.sets} × ${ex.repsRange} · ${ex.restSeconds}s"
+                imageUrl = ex.imageUrl
+                sets = ex.sets
+                repsRange = ex.repsRange
+                restSeconds = ex.restSeconds
+                updatedAt = now
+            }
+        }
+        dao.upsertPlaylistItems(items)
+        pl
+    }
+
+    suspend fun saveCoachMealPlanPlaylist(action: CoachMealPlanAction): PlaylistEntity = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val pid = UUID.randomUUID().toString()
+        val totalKcal = action.meals.sumOf { it.calories }
+        val totalProt = action.meals.sumOf { it.proteinG }
+        val pl = PlaylistEntity().apply {
+            id = pid
+            type = "MEAL_PLAN"
+            title = action.title
+            description = "$totalKcal kcal · ${totalProt}g protein"
+            source = "COACH"
+            updatedAt = now
+        }
+        dao.upsertPlaylist(pl)
+        val items = action.meals.mapIndexed { idx, meal ->
+            PlaylistItemEntity().apply {
+                id = UUID.randomUUID().toString()
+                playlistId = pid
+                position = idx
+                itemType = "MEAL"
+                title = meal.title
+                subtitle = "${meal.mealSlot} · ${meal.scheduledTime} · ${meal.ingredients.take(3).joinToString(", ")}"
+                estimatedCalories = meal.calories
+                estimatedProteinG = meal.proteinG.toDouble()
+                updatedAt = now
+            }
+        }
+        dao.upsertPlaylistItems(items)
+        pl
     }
 
     suspend fun runWeeklyCheckin(lang: String): ApiResult<WeeklyCheckinResult> = withContext(Dispatchers.IO) {

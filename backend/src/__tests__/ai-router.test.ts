@@ -205,9 +205,10 @@ describe('AI 5-Key OpenRouter + Groq Rotation Engine & Quota Shield', () => {
     const shield = new QuotaShieldService(store);
 
     const b1 = await shield.consumeBudget('user-1', 'PLAN');
-    expect(b1).toEqual({ remaining: 1, limit: 2 });
-    const b2 = await shield.consumeBudget('user-1', 'PLAN');
-    expect(b2).toEqual({ remaining: 0, limit: 2 });
+    expect(b1).toEqual({ remaining: 19, limit: 20 });
+    for (let i = 0; i < 19; i++) {
+      await shield.consumeBudget('user-1', 'PLAN');
+    }
     await expect(shield.consumeBudget('user-1', 'PLAN')).rejects.toMatchObject({
       statusCode: 429,
     });

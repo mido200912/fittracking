@@ -26,9 +26,9 @@ export interface PlanCacheParams {
 }
 
 const BUCKET_LIMITS: Record<QuotaBucket, { limit: number; ttlSeconds: number }> = {
-  PLAN: { limit: 2, ttlSeconds: 86_400 },
-  QUICK: { limit: 15, ttlSeconds: 86_400 },
-  WEEKLY: { limit: 1, ttlSeconds: 7 * 86_400 },
+  PLAN: { limit: 20, ttlSeconds: 86_400 },
+  QUICK: { limit: 100, ttlSeconds: 86_400 },
+  WEEKLY: { limit: 5, ttlSeconds: 7 * 86_400 },
 };
 
 function currentUtcDateStamp(): string {

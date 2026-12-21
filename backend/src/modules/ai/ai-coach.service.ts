@@ -586,23 +586,166 @@ ${spotsContext}
   }
 
   async coachAsk(userId: string, input: z.infer<typeof coachAskInputSchema>) {
-    const quota = await this.quotaShield.consumeBudget(userId, 'QUICK');
-    const historyBlock = input.recentTurns.map((t) => `${t.role}: ${t.text}`).join('\n');
+    const [quota, profile, playlists, recentWeights, catalog] = await Promise.all([
+      this.quotaShield.consumeBudget(userId, 'QUICK'),
+      this.profileRepo.findByUserId(userId),
+      this.playlistRepo.listUserPlaylists(userId),
+      this.syncRepo.listRecentBodyMetrics(userId, 5),
+      this.catalogRepo.getAllExercises(),
+    ]);
+
+    const ctx = input.userContext ?? {};
+    const nowYear = new Date().getUTCFullYear();
+    const age = ctx.age ?? (profile?.birthYear ? Math.max(13, nowYear - profile.birthYear) : undefined);
+    const name = ctx.name || profile?.name || 'Athlete';
+    const gender = ctx.gender || profile?.gender || 'MALE';
+    const weightKg = ctx.weightKg ?? profile?.weightKg;
+    const heightCm = ctx.heightCm ?? profile?.heightCm;
+    const goal = ctx.goal || profile?.goal || 'MAINTAIN';
+    const activityLevel = ctx.activityLevel || profile?.activityLevel || 'MODERATE';
+    const dailyCalories = ctx.dailyCalories ?? profile?.dailyCalories ?? 2200;
+    const dailyProteinG = ctx.dailyProteinG ?? profile?.dailyProteinG ?? 150;
+    const dailyCarbsG = ctx.dailyCarbsG ?? profile?.dailyCarbsG ?? 220;
+    const dailyFatG = ctx.dailyFatG ?? profile?.dailyFatG ?? 65;
+    const dailyWaterMl = ctx.dailyWaterMl ?? profile?.dailyWaterMl ?? 2800;
+    const consumedCal = ctx.consumedCaloriesToday ?? 0;
+    const consumedProt = ctx.consumedProteinToday ?? 0;
+    const remainingCal = Math.max(0, dailyCalories - consumedCal);
+    const remainingProt = Math.max(0, dailyProteinG - consumedProt);
+    const injuries = mergeUniqueUpper(profile?.injuries, ctx.injuries);
+    const allergies = mergeUniqueUpper(profile?.allergies, ctx.allergies);
+    const playlistTitles = [
+      ...(ctx.existingPlaylists ?? []),
+      ...playlists.slice(0, 8).map((p) => `${p.title} (${p.type})`),
+    ].slice(0, 10);
+    const weightHistory =
+      ctx.recentWeightsKg && ctx.recentWeightsKg.length > 0
+        ? ctx.recentWeightsKg
+        : recentWeights.map((w) => w.weightKg);
+
+    const safeCatalog = catalog.filter((ex) => isExerciseSafeForInjuries(ex, injuries));
+    const catalogSlice = (safeCatalog.length > 0 ? safeCatalog : catalog)
+      .slice(0, 45)
+      .map((e) => `${e._id}|${e.nameEn}|${e.primaryMuscles.join('/')}|${e.equipment}`)
+      .join('\n');
+
+    const userDataBlock = [
+      `Name: ${name}`,
+      `Gender: ${gender}${age ? `, Age: ${age}` : ''}`,
+      `Body: ${weightKg ? `${weightKg} kg` : 'unknown'}, ${heightCm ? `${heightCm} cm` : 'unknown'}`,
+      `Goal: ${goal}, Activity: ${activityLevel}`,
+      `Daily Targets: ${dailyCalories} kcal | ${dailyProteinG}g protein | ${dailyCarbsG}g carbs | ${dailyFatG}g fat | ${dailyWaterMl} ml water`,
+      `Consumed Today: ${consumedCal} kcal | ${consumedProt}g protein | ${ctx.waterMlToday ?? 0} ml water`,
+      `Remaining Today: ${remainingCal} kcal | ${remainingProt}g protein`,
+      `Today's Logged Meals: ${ctx.todayMeals?.length ? ctx.todayMeals.join(', ') : 'None yet'}`,
+      `Injuries to AVOID: ${injuries.length ? injuries.join(', ') : 'None'}`,
+      `Food Allergies to EXCLUDE: ${allergies.length ? allergies.join(', ') : 'None'}`,
+      `Saved Playlists: ${playlistTitles.length ? playlistTitles.join(', ') : 'None yet'}`,
+      `Recent Weight History (kg): ${weightHistory.length ? weightHistory.join(', ') : 'No logs yet'}`,
+    ].join('\n');
+
+    const historyBlock = input.recentTurns
+      .map((t) => `${t.role === 'user' ? 'User' : 'Coach'}: ${t.text}`)
+      .join('\n');
+
+    // Detect if the user wrote in Arabic even if UI language is EN
+    const hasArabicChars = /[\u0600-\u06FF]/.test(input.question);
+    const replyLang: 'ar' | 'en' = hasArabicChars ? 'ar' : input.lang;
 
     const aiRes = await this.aiRouter.completeJson({
       routePolicy: 'GROQ_FIRST',
-      systemPrompt: `You are KINETIC Coach (COACH_ASK_TASK). Give concise, structured answers (summary <= 120 words) plus actionable UI cards. NEVER diagnose medical conditions; refuse medical/prescription queries politely. Return ONLY JSON: { "summary": string, "cards": [{ "type": "MEAL"|"RESTAURANT"|"EXERCISE"|"TIP", "title": string, "subtitle": string, "payload": {} }] }. Language: ${input.lang}.`,
-      userPrompt: `<recent_context>${historyBlock}</recent_context>
-<user_question>${input.question}</user_question>`,
+      systemPrompt: `You are KINETIC Personal Fitness & Nutrition Coach (COACH_ASK_TASK) — warm, sharp, conversational like a world-class human personal trainer & dietitian chatting 1-on-1.
+CRITICAL RULES:
+1. ALWAYS use the user's LIVE personal data in <user_live_data> (exact weight, height, goal, target & remaining calories/protein today, logged meals, injuries, allergies, saved playlists). Cite their real numbers naturally when relevant!
+2. Respond in natural ${replyLang === 'ar' ? 'Arabic (friendly Egyptian/Modern Arabic)' : 'English'}. Never mention being an AI or bot.
+3. Never give medical diagnoses; politely decline medical/prescription requests.
+4. When the user asks for a workout/training routine, populate "workoutPlaylist" with real exercises (picking exerciseId from <exercise_catalog> when possible, strictly avoiding user injuries).
+5. When the user asks for meals, recipes, or a diet/meal plan, populate "mealPlan" calibrated to their exact daily/remaining calories & protein, strictly excluding their allergies.
+6. When the user asks for healthy restaurants or dining orders, populate "restaurants" with realistic macro-friendly menu orders.
+7. If the user is just chatting/asking advice without requesting a plan, set workoutPlaylist, mealPlan, and restaurants to null/omit them and give a rich, clear conversational answer in "summary" with bullet points where helpful.
+8. Include 2-3 short contextual next-step prompts in "suggestedFollowUps".
+Return ONLY strict valid JSON matching:
+{
+  "summary": string,
+  "workoutPlaylist": { "title": string, "description": string, "exercises": [{ "exerciseId": string, "name": string, "sets": number, "repsRange": string, "restSeconds": number }] } | null,
+  "mealPlan": { "title": string, "meals": [{ "mealSlot": "BREAKFAST"|"LUNCH"|"DINNER"|"SNACK", "title": string, "scheduledTime": "HH:mm", "calories": number, "proteinG": number, "carbsG": number, "fatG": number, "ingredients": string[], "recipeSteps": string[] }] } | null,
+  "restaurants": [{ "name": string, "area": string, "recommendedOrder": string, "estimatedCalories": number, "estimatedProteinG": number, "priceTier": "BUDGET"|"MODERATE"|"PREMIUM", "mapsUrl": string, "verifiedFromMap": false }] | null,
+  "suggestedFollowUps": string[],
+  "cards": [{ "type": "MEAL"|"RESTAURANT"|"EXERCISE"|"TIP", "title": string, "subtitle": string, "payload": {} }]
+}`,
+      userPrompt: `<user_live_data>
+${userDataBlock}
+</user_live_data>
+${catalogSlice ? `<exercise_catalog>\n${catalogSlice}\n</exercise_catalog>` : ''}
+${historyBlock ? `<conversation_history>\n${historyBlock}\n</conversation_history>` : ''}
+<user_message>${input.question}</user_message>`,
       schema: aiCoachAskOutputSchema,
-      maxTokens: 700,
+      temperature: 0.45,
+      maxTokens: 1800,
     });
+
+    // Ground & safety-filter any structured actions generated inside chat
+    const catalogById = new Map(catalog.map((e) => [e._id.toLowerCase(), e]));
+    let groundedWorkout = aiRes.data.workoutPlaylist ?? null;
+    if (groundedWorkout && groundedWorkout.exercises.length > 0) {
+      groundedWorkout = {
+        ...groundedWorkout,
+        exercises: groundedWorkout.exercises.map((ex) => {
+          const hit = ex.exerciseId ? catalogById.get(ex.exerciseId.toLowerCase()) : undefined;
+          const byName =
+            hit ??
+            safeCatalog.find(
+              (c) =>
+                c.nameEn.toLowerCase().includes(ex.name.toLowerCase()) ||
+                ex.name.toLowerCase().includes(c.nameEn.toLowerCase()),
+            );
+          const safeHit = byName && isExerciseSafeForInjuries(byName, injuries) ? byName : safeCatalog[0];
+          return {
+            ...ex,
+            exerciseId: safeHit?._id ?? ex.exerciseId ?? '',
+            name: ex.name || (replyLang === 'ar' ? safeHit?.nameAr : safeHit?.nameEn) || 'Exercise',
+            imageUrl: safeHit?.imageUrls?.[0] ?? '',
+          };
+        }),
+      };
+    }
+
+    let safeMealPlan = aiRes.data.mealPlan ?? null;
+    if (safeMealPlan && safeMealPlan.meals.length > 0) {
+      safeMealPlan = {
+        ...safeMealPlan,
+        meals: filterUnsafeMealIngredients(safeMealPlan.meals, allergies, replyLang),
+      };
+    }
+
+    const safeRestaurants =
+      aiRes.data.restaurants && aiRes.data.restaurants.length > 0
+        ? aiRes.data.restaurants.map((r) => ({
+            ...r,
+            mapsUrl: sanitizeMapsUrl(r.mapsUrl, `${r.name} ${r.area || ''}`),
+          }))
+        : null;
 
     return {
       quota,
       provider: aiRes.provider,
-      disclaimer: disclaimerFor(input.lang),
-      ...aiRes.data,
+      model: aiRes.model,
+      disclaimer: disclaimerFor(replyLang),
+      summary: aiRes.data.summary,
+      reply: aiRes.data.summary,
+      workoutPlaylist: groundedWorkout,
+      mealPlan: safeMealPlan,
+      restaurants: safeRestaurants,
+      suggestedFollowUps: aiRes.data.suggestedFollowUps ?? [],
+      cards: aiRes.data.cards ?? [],
+      importedContextSummary: {
+        weightKg,
+        dailyCalories,
+        dailyProteinG,
+        remainingCalories: remainingCal,
+        remainingProteinG: remainingProt,
+        goal,
+      },
     };
   }
 

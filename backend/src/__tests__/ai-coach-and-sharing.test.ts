@@ -108,7 +108,7 @@ describe('AI Coach (All 8 Flows) & Immutable Playlist Sharing', () => {
       });
 
     expect(res.status).toBe(200);
-    expect(res.headers['x-ai-remaining-daily']).toBe('1');
+    expect(res.headers['x-ai-remaining-daily']).toBe('19');
     expect(res.body.playlists).toHaveLength(2);
     const allIds: string[] = res.body.playlists.flatMap(
       (p: { items: Array<{ exerciseId: string }> }) => p.items.map((i) => i.exerciseId),
@@ -332,7 +332,7 @@ describe('AI Coach (All 8 Flows) & Immutable Playlist Sharing', () => {
       .get('/api/v1/ai/quota')
       .set('Authorization', `Bearer ${user.token}`);
     expect(quota.status).toBe(200);
-    expect(quota.body.weekly.remaining).toBe(0);
+    expect(quota.body.weekly.remaining).toBe(4);
   });
 
   it('creates immutable FT-XXXXXX playlist share snapshots without PII, renders HTML preview, serves assetlinks, and imports cleanly into another user account', async () => {
@@ -421,5 +421,78 @@ describe('AI Coach (All 8 Flows) & Immutable Playlist Sharing', () => {
     expect(imported.status).toBe(201);
     expect(imported.body.playlist.source).toBe('IMPORTED');
     expect(imported.body.items).toHaveLength(1);
+  });
+
+  it('coach-ask imports live userContext + profile data and grounds chat workoutPlaylist & allergy-safe mealPlan', async () => {
+    let capturedPrompt = '';
+    const aiMock = vi.fn(async (_url: string | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as {
+        messages: Array<{ role: string; content: string }>;
+      };
+      capturedPrompt = body.messages.map((m) => m.content).join('\n');
+      return chatOk({
+        summary: 'بناءً على وزنك 88 كجم والمتبقي ليك 950 سعرة، جهزتلك تمرينة آمنة للركبة ووجبة بدون ألبان.',
+        workoutPlaylist: {
+          title: 'Upper Body Cut',
+          description: 'Safe for knee',
+          exercises: [
+            { exerciseId: 'Barbell_Full_Squat', name: 'Squat', sets: 3, repsRange: '8-10', restSeconds: 90 },
+            { exerciseId: 'Dumbbell_Bench_Press', name: 'DB Bench', sets: 4, repsRange: '8-12', restSeconds: 90 },
+          ],
+        },
+        mealPlan: {
+          title: 'Remaining Macros Meal',
+          meals: [
+            {
+              mealSlot: 'DINNER',
+              title: 'جبنة قريش بالزبادي',
+              scheduledTime: '20:00',
+              calories: 450,
+              proteinG: 40,
+              carbsG: 30,
+              fatG: 10,
+              ingredients: ['جبنة قريش', 'زبادي'],
+              recipeSteps: [],
+            },
+          ],
+        },
+        suggestedFollowUps: ['قلل وقت التمرينة', 'زود البروتين'],
+        cards: [],
+      });
+    });
+
+    const { app, createVerifiedUser } = await setupAiApp(aiMock as unknown as typeof fetch);
+    const user = await createVerifiedUser('chatctx@kinetic.app');
+
+    const res = await request(app)
+      .post('/api/v1/ai/coach-ask')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({
+        question: 'اعملي تمرينة ووجبة عشاء على باقي سعراتي النهارده',
+        lang: 'ar',
+        recentTurns: [{ role: 'user', text: 'أهلاً كابتن' }],
+        userContext: {
+          name: 'Mido',
+          weightKg: 88,
+          heightCm: 180,
+          goal: 'CUT',
+          dailyCalories: 2300,
+          dailyProteinG: 175,
+          consumedCaloriesToday: 1350,
+          consumedProteinToday: 95,
+          injuries: ['KNEE'],
+          allergies: ['DAIRY'],
+          todayMeals: ['Grilled Chicken (650 kcal)'],
+        },
+      });
+
+    expect(res.status).toBe(200);
+    expect(capturedPrompt).toContain('88 kg');
+    expect(capturedPrompt).toContain('Remaining Today: 950 kcal | 80g protein');
+    expect(capturedPrompt).toContain('KNEE');
+    expect(capturedPrompt).toContain('DAIRY');
+    expect(res.body.workoutPlaylist.exercises.map((e: { exerciseId: string }) => e.exerciseId)).not.toContain('Barbell_Full_Squat');
+    expect(JSON.stringify(res.body.mealPlan.meals)).not.toContain('زبادي');
+    expect(res.body.suggestedFollowUps).toHaveLength(2);
   });
 });
