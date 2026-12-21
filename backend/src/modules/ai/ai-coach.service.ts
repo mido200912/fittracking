@@ -238,10 +238,15 @@ ${allowedCatalogSlice}
         };
       });
 
-      if (input.saveToPlaylists) {
-        await this.playlistRepo.savePlaylistWithItems(playlist, items);
-      }
       playlists.push({ playlist, items });
+    }
+
+    if (input.saveToPlaylists && playlists.length > 0) {
+      await Promise.all(
+        playlists.map(({ playlist, items }) =>
+          this.playlistRepo.savePlaylistWithItems(playlist, items),
+        ),
+      );
     }
 
     return {
@@ -407,9 +412,11 @@ VariationSeed: ${input.variationSeed}
   }
 
   async parseMeal(userId: string, input: z.infer<typeof parseMealInputSchema>) {
-    const quota = await this.quotaShield.consumeBudget(userId, 'QUICK');
     const cacheKey = this.quotaShield.buildNormalizedTextCacheKey('parse-meal', input.description, input.lang);
-    const cached = await this.quotaShield.getCached<z.infer<typeof aiParsedMealOutputSchema>>(cacheKey);
+    const [quota, cached] = await Promise.all([
+      this.quotaShield.consumeBudget(userId, 'QUICK'),
+      this.quotaShield.getCached<z.infer<typeof aiParsedMealOutputSchema>>(cacheKey),
+    ]);
 
     if (cached) {
       return {
@@ -510,7 +517,6 @@ Allergies: ${allergies.join(', ') || 'None'}
   }
 
   async discoverRestaurants(userId: string, input: z.infer<typeof discoverRestaurantsInputSchema>) {
-    const quota = await this.quotaShield.consumeBudget(userId, 'QUICK');
     const locationLabel = input.cityOrArea ?? `${Math.round((input.lat ?? 0) * 100) / 100},${Math.round((input.lon ?? 0) * 100) / 100}`;
     const cacheKey = this.quotaShield.buildNormalizedTextCacheKey(
       'restaurants',
@@ -518,7 +524,10 @@ Allergies: ${allergies.join(', ') || 'None'}
       `${input.dietFilter}:${input.lang}`,
     );
 
-    const cached = await this.quotaShield.getCached<z.infer<typeof aiDiscoverRestaurantsOutputSchema>>(cacheKey);
+    const [quota, cached] = await Promise.all([
+      this.quotaShield.consumeBudget(userId, 'QUICK'),
+      this.quotaShield.getCached<z.infer<typeof aiDiscoverRestaurantsOutputSchema>>(cacheKey),
+    ]);
     if (cached) {
       return { quota, cached: true, ...cached };
     }

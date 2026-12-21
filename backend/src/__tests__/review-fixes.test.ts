@@ -311,8 +311,8 @@ describe('Milestone 1 Security & Code Review Fixes (RED -> GREEN)', () => {
     expect(res.body.restaurants[0].mapsUrl).toMatch(/^https:\/\/www\.google\.com\/maps\//);
   });
 
-  it('Guest session bootstraps verified device account and supports suggest-meals', async () => {
-    const app = createApp({
+  it('Guest session works when ALLOW_GUEST_AUTH=true and is blocked with 403 when disabled (mandatory auth)', async () => {
+    const appDisabled = createApp({
       env: loadEnv({
         NODE_ENV: 'test',
         JWT_ACCESS_SECRET: 'a'.repeat(32),
@@ -321,10 +321,26 @@ describe('Milestone 1 Security & Code Review Fixes (RED -> GREEN)', () => {
       store: new MemoryKeyValueStore(),
       repos: createInMemoryRepositories(),
     });
+    const blockedRes = await request(appDisabled)
+      .post('/api/v1/auth/guest')
+      .send({ deviceId: 'android-device-12345678', name: 'Test' });
+    expect(blockedRes.status).toBe(403);
+    expect(blockedRes.body.error.code).toBe('GUEST_DISABLED');
+
+    const app = createApp({
+      env: loadEnv({
+        NODE_ENV: 'test',
+        JWT_ACCESS_SECRET: 'a'.repeat(32),
+        JWT_REFRESH_SECRET: 'b'.repeat(32),
+        ALLOW_GUEST_AUTH: 'true',
+      }),
+      store: new MemoryKeyValueStore(),
+      repos: createInMemoryRepositories(),
+    });
 
     const guestRes = await request(app)
       .post('/api/v1/auth/guest')
-      .send({ deviceId: 'android-device-12345678', name: 'أحمد' });
+      .send({ deviceId: 'android-device-12345678', name: 'Ahmed' });
 
     expect(guestRes.status).toBe(200);
     expect(guestRes.body.accessToken).toBeTruthy();
@@ -334,11 +350,117 @@ describe('Milestone 1 Security & Code Review Fixes (RED -> GREEN)', () => {
     const mealsRes = await request(app)
       .post('/api/v1/ai/suggest-meals')
       .set('Authorization', `Bearer ${guestRes.body.accessToken}`)
-      .send({ query: 'وجبة عشاء عالية البروتين', maxCalories: 500, minProteinG: 30, lang: 'ar' });
+      .send({ query: 'high protein dinner', maxCalories: 500, minProteinG: 30, lang: 'en' });
 
     expect(mealsRes.status).toBe(200);
     expect(Array.isArray(mealsRes.body.meals)).toBe(true);
     expect(mealsRes.body.meals.length).toBeGreaterThan(0);
+  });
+
+  it('Google Web OAuth start -> callback -> single-use code exchange works end-to-end and tracks onboardingDone', async () => {
+    const mockFetch = vi.fn(async (url: string | URL) => {
+      const u = String(url);
+      if (u.includes('oauth2.googleapis.com/token')) {
+        return new Response(JSON.stringify({ access_token: 'goog-access-1', id_token: 'mock-id-tok' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    const app = createApp({
+      env: loadEnv({
+        NODE_ENV: 'test',
+        APP_BASE_URL: 'https://kinetic-api-three.vercel.app',
+        JWT_ACCESS_SECRET: 'a'.repeat(32),
+        JWT_REFRESH_SECRET: 'b'.repeat(32),
+        GOOGLE_CLIENT_ID: '123456.apps.googleusercontent.com',
+        GOOGLE_CLIENT_SECRET: 'secret-value-123456',
+      }),
+      store: new MemoryKeyValueStore(),
+      repos: createInMemoryRepositories(),
+      externalFetchFn: mockFetch as unknown as typeof fetch,
+      googleVerifier: {
+        async verifyIdToken(tok) {
+          return tok === 'mock-id-tok'
+            ? { sub: 'sub-web-1', email: 'athlete@gmail.com', name: 'KINETIC Athlete' }
+            : null;
+        },
+      },
+    });
+
+    const state = 'csrf_state_token_1234567890';
+    const startRes = await request(app).get(`/api/v1/auth/google/start?state=${state}`);
+    expect(startRes.status).toBe(302);
+    expect(startRes.headers.location).toContain('accounts.google.com/o/oauth2/v2/auth');
+
+    const cbRes = await request(app).get(`/api/v1/auth/google/callback?code=google_auth_code_1&state=${state}`);
+    expect(cbRes.status).toBe(200);
+    const match = cbRes.text.match(/kinetic:\/\/auth\/callback\?code=([a-f0-9]+)&state=/);
+    expect(match).toBeTruthy();
+    const exchangeCode = match![1]!;
+
+    const exRes = await request(app).post('/api/v1/auth/google/exchange').send({ code: exchangeCode });
+    expect(exRes.status).toBe(200);
+    expect(exRes.body.user.email).toBe('athlete@gmail.com');
+    expect(exRes.body.user.isVerified).toBe(true);
+    expect(exRes.body.user.onboardingDone).toBe(false);
+    expect(exRes.body.verificationRequired).toBe(false);
+
+    // Replay of single-use exchange code MUST fail with 401
+    const replayRes = await request(app).post('/api/v1/auth/google/exchange').send({ code: exchangeCode });
+    expect(replayRes.status).toBe(401);
+
+    // Completing onboarding sets onboardingDone=true in cloud
+    const profRes = await request(app)
+      .put('/api/v1/profile')
+      .set('Authorization', `Bearer ${exRes.body.accessToken}`)
+      .send({
+        name: 'Athlete',
+        gender: 'MALE',
+        birthYear: 1998,
+        heightCm: 180,
+        weightKg: 80,
+        activityLevel: 'MODERATE',
+        goal: 'CUT',
+        language: 'en',
+      });
+    expect(profRes.status).toBe(200);
+    expect(profRes.body.onboardingDone).toBe(true);
+  });
+
+  it('POST /api/v1/auth/resend-otp sends fresh code and enforces 60s cooldown', async () => {
+    const sent: string[] = [];
+    const app = createApp({
+      env: loadEnv({
+        NODE_ENV: 'test',
+        JWT_ACCESS_SECRET: 'a'.repeat(32),
+        JWT_REFRESH_SECRET: 'b'.repeat(32),
+      }),
+      store: new MemoryKeyValueStore(),
+      repos: createInMemoryRepositories(),
+      emailService: {
+        async sendOtp(_e, code) {
+          sent.push(code);
+          return { delivered: true };
+        },
+      },
+    });
+
+    const reg = await request(app)
+      .post('/api/v1/auth/register')
+      .send({ email: 'otp@kinetic.app', password: 'StrongPassword123!', name: 'OTP User' });
+    expect(reg.status).toBe(201);
+    expect(reg.body.verificationRequired).toBe(true);
+    expect(sent).toHaveLength(1);
+
+    const resend1 = await request(app).post('/api/v1/auth/resend-otp').send({ email: 'otp@kinetic.app' });
+    expect(resend1.status).toBe(200);
+    expect(sent).toHaveLength(2);
+
+    const resend2 = await request(app).post('/api/v1/auth/resend-otp').send({ email: 'otp@kinetic.app' });
+    expect(resend2.status).toBe(429);
   });
 
   it('Resend sandbox 403 does not crash POST /api/v1/auth/register with 500', async () => {

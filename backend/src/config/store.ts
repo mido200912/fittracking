@@ -3,6 +3,7 @@ import type { AppEnv } from './env.js';
 
 export interface KeyValueStore {
   get(key: string): Promise<string | null>;
+  mget?(keys: string[]): Promise<Array<string | null>>;
   set(key: string, value: string, ttlSeconds?: number): Promise<void>;
   del(key: string): Promise<void>;
   incrWithExpiry(key: string, ttlSeconds: number): Promise<number>;
@@ -36,6 +37,10 @@ export class MemoryKeyValueStore implements KeyValueStore {
 
   async get(key: string): Promise<string | null> {
     return this.getValidEntry(key)?.value ?? null;
+  }
+
+  async mget(keys: string[]): Promise<Array<string | null>> {
+    return keys.map((k) => this.getValidEntry(k)?.value ?? null);
   }
 
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
@@ -87,6 +92,16 @@ export class UpstashKeyValueStore implements KeyValueStore {
     return typeof val === 'string' ? val : JSON.stringify(val);
   }
 
+  async mget(keys: string[]): Promise<Array<string | null>> {
+    if (keys.length === 0) return [];
+    const values = await this.redis.mget<Array<string | number | Record<string, unknown> | null>>(...keys);
+    return keys.map((_, idx) => {
+      const val = values?.[idx];
+      if (val === null || val === undefined) return null;
+      return typeof val === 'string' ? val : JSON.stringify(val);
+    });
+  }
+
   async set(key: string, value: string, ttlSeconds?: number): Promise<void> {
     if (ttlSeconds && ttlSeconds > 0) {
       await this.redis.set(key, value, { ex: Math.ceil(ttlSeconds) });
@@ -116,6 +131,14 @@ export class UpstashKeyValueStore implements KeyValueStore {
   async setJson<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
     await this.set(key, JSON.stringify(value), ttlSeconds);
   }
+}
+
+export async function batchStoreGet(store: KeyValueStore, keys: string[]): Promise<Array<string | null>> {
+  if (keys.length === 0) return [];
+  if (typeof store.mget === 'function') {
+    return store.mget(keys);
+  }
+  return Promise.all(keys.map((k) => store.get(k)));
 }
 
 export function createStore(env: AppEnv): KeyValueStore {

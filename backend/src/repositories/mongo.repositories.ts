@@ -50,8 +50,30 @@ async function applyLwwBatch<T extends { _id: string; userId?: string | null; up
   items: T[],
   counters: { applied: number; skippedStale: number; rejectedForbidden: number },
 ): Promise<void> {
+  if (items.length === 0) return;
+
+  // Deduplicate incoming batch by _id keeping the latest updatedAt
+  const deduped = new Map<string, T>();
   for (const item of items) {
-    const existing = await model.findById(item._id).lean<T | null>();
+    const prev = deduped.get(item._id);
+    if (!prev || item.updatedAt > prev.updatedAt) {
+      deduped.set(item._id, item);
+    } else {
+      counters.skippedStale++;
+    }
+  }
+
+  const ids = [...deduped.keys()];
+  // Single batched query with mongoose.trusted($in) (compatible with sanitizeFilter: true)
+  const existingDocs = await model
+    .find({ _id: mongoose.trusted({ $in: ids }) } as Record<string, unknown>)
+    .select({ _id: 1, userId: 1, updatedAt: 1 })
+    .lean<Array<{ _id: string; userId?: string | null; updatedAt: number }>>();
+  const existingById = new Map(existingDocs.map((d) => [String(d._id), d]));
+
+  const bulkOps: mongoose.AnyBulkWriteOperation<T>[] = [];
+  for (const item of deduped.values()) {
+    const existing = existingById.get(item._id);
     if (existing) {
       if (existing.userId !== userId) {
         counters.rejectedForbidden++;
@@ -62,25 +84,38 @@ async function applyLwwBatch<T extends { _id: string; userId?: string | null; up
         continue;
       }
     }
-    try {
-      await model.replaceOne(
-        { _id: item._id },
-        { ...item, userId },
-        { upsert: true },
-      );
-      counters.applied++;
-    } catch (err) {
-      const code = typeof err === 'object' && err !== null && 'code' in err ? (err as { code?: number }).code : undefined;
-      if (code === 11000) {
-        counters.skippedStale++;
-        continue;
-      }
-      throw err;
+    bulkOps.push({
+      replaceOne: {
+        filter: { _id: item._id } as Record<string, unknown>,
+        replacement: { ...item, userId } as T,
+        upsert: true,
+      },
+    });
+  }
+
+  if (bulkOps.length === 0) return;
+
+  try {
+    await model.bulkWrite(bulkOps as unknown as Parameters<typeof model.bulkWrite>[0], { ordered: false });
+    counters.applied += bulkOps.length;
+  } catch (err) {
+    const writeErrors =
+      typeof err === 'object' && err !== null && 'writeErrors' in err
+        ? ((err as { writeErrors?: Array<{ code?: number }> }).writeErrors ?? [])
+        : null;
+    if (writeErrors && writeErrors.every((e) => e.code === 11000)) {
+      counters.applied += Math.max(0, bulkOps.length - writeErrors.length);
+      counters.skippedStale += writeErrors.length;
+      return;
     }
+    throw err;
   }
 }
 
 export function createMongoRepositories(): AppRepositories {
+  let cachedExercises: { items: IExercise[]; expiresAt: number } | null = null;
+  const EXERCISE_CACHE_TTL_MS = 10 * 60_000;
+
   return {
     auth: {
       async findUserByEmail(email) {
@@ -158,6 +193,7 @@ export function createMongoRepositories(): AppRepositories {
           replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
         }));
         await ExerciseModel.bulkWrite(ops);
+        cachedExercises = null;
         return items.length;
       },
       async listExercises(filter: ExerciseFilter) {
@@ -181,7 +217,14 @@ export function createMongoRepositories(): AppRepositories {
         return { items, total };
       },
       async getAllExercises() {
-        return ExerciseModel.find({}).lean<IExercise[]>();
+        if (cachedExercises && Date.now() < cachedExercises.expiresAt) {
+          return cachedExercises.items;
+        }
+        const items = await ExerciseModel.find({}).lean<IExercise[]>();
+        if (items.length > 0) {
+          cachedExercises = { items, expiresAt: Date.now() + EXERCISE_CACHE_TTL_MS };
+        }
+        return items;
       },
       async findExerciseById(id) {
         return ExerciseModel.findById(id).lean<IExercise | null>();
@@ -232,14 +275,16 @@ export function createMongoRepositories(): AppRepositories {
           .lean<IPlaylistItem[]>();
       },
       async savePlaylistWithItems(playlist, items) {
-        await PlaylistModel.replaceOne({ _id: playlist._id }, playlist, { upsert: true });
-        if (items.length > 0) {
-          await PlaylistItemModel.bulkWrite(
-            items.map((item) => ({
-              replaceOne: { filter: { _id: item._id }, replacement: item, upsert: true },
-            })),
-          );
-        }
+        await Promise.all([
+          PlaylistModel.replaceOne({ _id: playlist._id }, playlist, { upsert: true }),
+          items.length > 0
+            ? PlaylistItemModel.bulkWrite(
+                items.map((item) => ({
+                  replaceOne: { filter: { _id: item._id }, replacement: item, upsert: true },
+                })),
+              )
+            : Promise.resolve(),
+        ]);
       },
       async createSnapshot(snapshot) {
         await SharedPlaylistSnapshotModel.create(snapshot);
@@ -268,21 +313,24 @@ export function createMongoRepositories(): AppRepositories {
           }
         }
 
-        await applyLwwBatch<IPlaylist>(PlaylistModel, userId, payload.playlists, counters);
-        await applyLwwBatch<IPlaylistItem>(PlaylistItemModel, userId, payload.playlistItems, counters);
-        await applyLwwBatch<IFoodItem>(FoodItemModel, userId, payload.foodItems, counters);
-        await applyLwwBatch<IFoodLog>(FoodLogModel, userId, payload.foodLogs, counters);
-        await applyLwwBatch<IWaterLog>(WaterLogModel, userId, payload.waterLogs, counters);
-        await applyLwwBatch<IBodyMetricsLog>(BodyMetricsLogModel, userId, payload.bodyMetricsLogs, counters);
-        await applyLwwBatch<IWorkoutSession>(WorkoutSessionModel, userId, payload.workoutSessions, counters);
-        await applyLwwBatch<IWorkoutSetLog>(WorkoutSetLogModel, userId, payload.workoutSetLogs, counters);
-        await applyLwwBatch<IScheduleRule>(ScheduleRuleModel, userId, payload.scheduleRules, counters);
-        await applyLwwBatch<IScheduleOccurrence>(
-          ScheduleOccurrenceModel,
-          userId,
-          payload.scheduleOccurrences,
-          counters,
-        );
+        // Execute all 10 collection batches concurrently instead of sequential waterfall
+        await Promise.all([
+          applyLwwBatch<IPlaylist>(PlaylistModel, userId, payload.playlists, counters),
+          applyLwwBatch<IPlaylistItem>(PlaylistItemModel, userId, payload.playlistItems, counters),
+          applyLwwBatch<IFoodItem>(FoodItemModel, userId, payload.foodItems, counters),
+          applyLwwBatch<IFoodLog>(FoodLogModel, userId, payload.foodLogs, counters),
+          applyLwwBatch<IWaterLog>(WaterLogModel, userId, payload.waterLogs, counters),
+          applyLwwBatch<IBodyMetricsLog>(BodyMetricsLogModel, userId, payload.bodyMetricsLogs, counters),
+          applyLwwBatch<IWorkoutSession>(WorkoutSessionModel, userId, payload.workoutSessions, counters),
+          applyLwwBatch<IWorkoutSetLog>(WorkoutSetLogModel, userId, payload.workoutSetLogs, counters),
+          applyLwwBatch<IScheduleRule>(ScheduleRuleModel, userId, payload.scheduleRules, counters),
+          applyLwwBatch<IScheduleOccurrence>(
+            ScheduleOccurrenceModel,
+            userId,
+            payload.scheduleOccurrences,
+            counters,
+          ),
+        ]);
 
         return { ...counters, serverTime: Date.now() };
       },

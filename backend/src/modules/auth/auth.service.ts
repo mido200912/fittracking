@@ -71,10 +71,13 @@ interface RefreshPayload {
 export interface AuthTokenResponse {
   accessToken: string;
   refreshToken: string;
+  verificationRequired: boolean;
+  emailDelivered?: boolean;
   user: {
     id: string;
     email: string;
     isVerified: boolean;
+    onboardingDone: boolean;
   };
 }
 
@@ -85,6 +88,7 @@ export class AuthService {
   private readonly profileRepo: ProfileRepository;
   private readonly emailService: EmailService;
   private readonly googleVerifier: GoogleTokenVerifier;
+  private readonly fetchFn: typeof fetch;
 
   constructor(deps: {
     env: AppEnv;
@@ -93,16 +97,21 @@ export class AuthService {
     profileRepo: ProfileRepository;
     emailService: EmailService;
     googleVerifier?: GoogleTokenVerifier;
+    fetchFn?: typeof fetch;
   }) {
     this.env = deps.env;
     this.store = deps.store;
     this.authRepo = deps.authRepo;
     this.profileRepo = deps.profileRepo;
     this.emailService = deps.emailService;
-    this.googleVerifier = deps.googleVerifier ?? createDefaultGoogleVerifier(deps.env.googleClientId);
+    this.fetchFn = deps.fetchFn ?? fetch;
+    this.googleVerifier = deps.googleVerifier ?? createDefaultGoogleVerifier(deps.env.googleClientId, this.fetchFn);
   }
 
-  private async issueTokens(user: IUser): Promise<AuthTokenResponse> {
+  private async issueTokens(
+    user: IUser,
+    extras?: { emailDelivered?: boolean },
+  ): Promise<AuthTokenResponse> {
     const accessToken = jwt.sign(
       { sub: user._id, email: user.email, typ: 'access' },
       this.env.jwtAccessSecret,
@@ -119,13 +128,19 @@ export class AuthService {
       refreshTokenHash: sha256Hex(refreshToken),
     });
 
+    const profile = await this.profileRepo.findByUserId(user._id);
+    const isVerified = user.emailVerifiedAt !== null;
+
     return {
       accessToken,
       refreshToken,
+      verificationRequired: !isVerified,
+      ...(extras?.emailDelivered !== undefined ? { emailDelivered: extras.emailDelivered } : {}),
       user: {
         id: user._id,
         email: user.email,
-        isVerified: user.emailVerifiedAt !== null,
+        isVerified,
+        onboardingDone: Boolean(profile?.onboardingDone),
       },
     };
   }
@@ -211,7 +226,8 @@ export class AuthService {
       dailyFatG: 61,
       dailyWaterMl: 2625,
       waterReminder: { enabled: true, startTime: '08:00', endTime: '22:00', intervalMin: 120 },
-      language: 'ar',
+      language: 'en',
+      onboardingDone: false,
       updatedAt: now,
     });
 
@@ -222,7 +238,31 @@ export class AuthService {
       await this.authRepo.updateUser(user._id, { emailVerifiedAt: now });
       finalUser = { ...user, emailVerifiedAt: now };
     }
-    return this.issueTokens(finalUser);
+    return this.issueTokens(finalUser, { emailDelivered: delivery.delivered });
+  }
+
+  async resendVerificationOtp(emailRaw: string): Promise<{ message: string; cooldownSeconds: number; emailDelivered: boolean }> {
+    const email = emailRaw.trim().toLowerCase();
+    const user = await this.authRepo.findUserByEmail(email);
+    if (!user) {
+      return { message: 'If an unverified account exists, a new code has been sent.', cooldownSeconds: 60, emailDelivered: false };
+    }
+    if (user.emailVerifiedAt !== null) {
+      throw AppError.badRequest('Email is already verified', undefined, 'ALREADY_VERIFIED');
+    }
+
+    const cdKey = `auth:otp:resend_cd:${email}`;
+    const existingCd = await this.store.get(cdKey);
+    if (existingCd) {
+      throw AppError.tooManyRequests('Please wait 60 seconds before requesting another code.');
+    }
+    await this.store.set(cdKey, '1', 60);
+    const delivery = await this.issueOtp(email, 'VERIFY_EMAIL');
+    return {
+      message: 'Verification code sent.',
+      cooldownSeconds: 60,
+      emailDelivered: delivery.delivered,
+    };
   }
 
   async verifyEmailOtp(email: string, code: string): Promise<AuthTokenResponse> {
@@ -263,15 +303,22 @@ export class AuthService {
       throw AppError.unauthorized('Invalid email or password', 'INVALID_CREDENTIALS');
     }
 
+    if (user.emailVerifiedAt === null) {
+      try {
+        const cdKey = `auth:otp:resend_cd:${user.email}`;
+        if (!(await this.store.get(cdKey))) {
+          await this.store.set(cdKey, '1', 60);
+          await this.issueOtp(user.email, 'VERIFY_EMAIL');
+        }
+      } catch {
+        // Non-fatal if OTP throttled; client still lands on VerifyOtp screen
+      }
+    }
+
     return this.issueTokens(user);
   }
 
-  async googleSignIn(idToken: string): Promise<AuthTokenResponse> {
-    const info = await this.googleVerifier.verifyIdToken(idToken);
-    if (!info) {
-      throw AppError.unauthorized('Invalid Google ID token', 'INVALID_GOOGLE_TOKEN');
-    }
-
+  private async upsertGoogleUser(info: GoogleTokenInfo): Promise<IUser> {
     let user =
       (await this.authRepo.findUserByGoogleSub(info.sub)) ??
       (await this.authRepo.findUserByEmail(info.email));
@@ -311,11 +358,11 @@ export class AuthService {
         dailyFatG: 61,
         dailyWaterMl: 2625,
         waterReminder: { enabled: true, startTime: '08:00', endTime: '22:00', intervalMin: 120 },
-        language: 'ar',
+        language: 'en',
+        onboardingDone: false,
         updatedAt: now,
       });
     } else if (!user.emailVerifiedAt) {
-      // Pre-account takeover defense: clear any attacker-set password, sessions & pending OTPs
       await this.authRepo.updateUser(user._id, {
         googleSub: info.sub,
         emailVerifiedAt: now,
@@ -334,7 +381,123 @@ export class AuthService {
       await this.authRepo.updateUser(user._id, { googleSub: info.sub });
       user = { ...user, googleSub: info.sub };
     }
+    return user;
+  }
 
+  async googleSignIn(idToken: string): Promise<AuthTokenResponse> {
+    const info = await this.googleVerifier.verifyIdToken(idToken);
+    if (!info) {
+      throw AppError.unauthorized('Invalid Google ID token', 'INVALID_GOOGLE_TOKEN');
+    }
+    const user = await this.upsertGoogleUser(info);
+    return this.issueTokens(user);
+  }
+
+  async startGoogleWebOAuth(clientState: string): Promise<string> {
+    if (!this.env.googleClientId || !this.env.googleClientSecret) {
+      throw new AppError(
+        503,
+        'GOOGLE_OAUTH_NOT_CONFIGURED',
+        'Google Web OAuth requires GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET on the server.',
+      );
+    }
+    const state = clientState.trim();
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(state)) {
+      throw AppError.badRequest('Invalid OAuth state parameter', undefined, 'INVALID_OAUTH_STATE');
+    }
+
+    await this.store.set(`oauth:google:state:${state}`, '1', 300);
+    const redirectUri = `${this.env.appBaseUrl}/api/v1/auth/google/callback`;
+    const params = new URLSearchParams({
+      client_id: this.env.googleClientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      prompt: 'select_account',
+      access_type: 'online',
+    });
+    return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+  }
+
+  async handleGoogleWebCallback(googleCode: string, clientState: string): Promise<string> {
+    if (!this.env.googleClientId || !this.env.googleClientSecret) {
+      throw new AppError(503, 'GOOGLE_OAUTH_NOT_CONFIGURED', 'Google Web OAuth is not configured.');
+    }
+    const state = clientState.trim();
+    const stateKey = `oauth:google:state:${state}`;
+    const validState = await this.store.get(stateKey);
+    if (!validState) {
+      throw AppError.unauthorized('OAuth state expired or invalid', 'INVALID_OAUTH_STATE');
+    }
+    await this.store.del(stateKey);
+
+    const redirectUri = `${this.env.appBaseUrl}/api/v1/auth/google/callback`;
+    const tokenRes = await this.fetchFn('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code: googleCode,
+        client_id: this.env.googleClientId,
+        client_secret: this.env.googleClientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      }).toString(),
+    });
+    if (!tokenRes.ok) {
+      throw AppError.unauthorized('Failed to exchange Google authorization code', 'GOOGLE_CODE_EXCHANGE_FAILED');
+    }
+
+    const tokenData = (await tokenRes.json()) as {
+      id_token?: string;
+      access_token?: string;
+    };
+
+    let info: GoogleTokenInfo | null = null;
+    if (tokenData.id_token) {
+      info = await this.googleVerifier.verifyIdToken(tokenData.id_token);
+    }
+    if (!info && tokenData.access_token) {
+      const uiRes = await this.fetchFn('https://www.googleapis.com/oauth2/v3/userinfo', {
+        headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      });
+      if (uiRes.ok) {
+        const ui = (await uiRes.json()) as {
+          sub?: string;
+          email?: string;
+          email_verified?: boolean;
+          name?: string;
+        };
+        if (ui.sub && ui.email && ui.email_verified) {
+          info = {
+            sub: ui.sub,
+            email: ui.email.toLowerCase(),
+            name: ui.name || ui.email.split('@')[0] || 'KINETIC Athlete',
+          };
+        }
+      }
+    }
+    if (!info) {
+      throw AppError.unauthorized('Unable to verify Google profile', 'INVALID_GOOGLE_TOKEN');
+    }
+
+    const user = await this.upsertGoogleUser(info);
+    const exchangeCode = crypto.randomBytes(32).toString('hex');
+    await this.store.set(`oauth:google:exchange:${exchangeCode}`, user._id, 60);
+    return `kinetic://auth/callback?code=${encodeURIComponent(exchangeCode)}&state=${encodeURIComponent(state)}`;
+  }
+
+  async exchangeGoogleCode(exchangeCode: string): Promise<AuthTokenResponse> {
+    const key = `oauth:google:exchange:${exchangeCode.trim()}`;
+    const userId = await this.store.get(key);
+    if (!userId) {
+      throw AppError.unauthorized('Sign-in code expired or already used', 'INVALID_EXCHANGE_CODE');
+    }
+    await this.store.del(key);
+    const user = await this.authRepo.findUserById(userId);
+    if (!user) {
+      throw AppError.notFound('Account not found');
+    }
     return this.issueTokens(user);
   }
 
@@ -402,6 +565,9 @@ export class AuthService {
   }
 
   async createGuestSession(deviceIdRaw: string, name?: string): Promise<AuthTokenResponse> {
+    if (!this.env.allowGuestAuth) {
+      throw AppError.forbidden('Guest sign-in is disabled. Please sign in with email or Google.', 'GUEST_DISABLED');
+    }
     const cleanId = deviceIdRaw.trim();
     if (cleanId.length < 8 || cleanId.length > 120) {
       throw AppError.badRequest('Valid deviceId is required');

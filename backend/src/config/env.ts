@@ -53,6 +53,8 @@ const rawEnvSchema = z.object({
 
   USDA_API_KEY: z.string().default('DEMO_KEY'),
   GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  ALLOW_GUEST_AUTH: z.enum(['true', 'false']).default('false'),
   EMAIL_PROVIDER: z.enum(['console', 'resend']).default('console'),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('KINETIC <onboarding@resend.dev>'),
@@ -77,6 +79,8 @@ export interface AppEnv {
   upstashRedisToken?: string;
   usdaApiKey: string;
   googleClientId?: string;
+  googleClientSecret?: string;
+  allowGuestAuth: boolean;
   emailProvider: 'console' | 'resend';
   resendApiKey?: string;
   emailFrom: string;
@@ -151,6 +155,8 @@ export function loadEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
     upstashRedisToken: parsed.UPSTASH_REDIS_REST_TOKEN?.trim() || undefined,
     usdaApiKey: parsed.USDA_API_KEY,
     googleClientId: parsed.GOOGLE_CLIENT_ID?.trim() || undefined,
+    googleClientSecret: parsed.GOOGLE_CLIENT_SECRET?.trim() || undefined,
+    allowGuestAuth: parsed.ALLOW_GUEST_AUTH === 'true',
     emailProvider: parsed.EMAIL_PROVIDER,
     resendApiKey: parsed.RESEND_API_KEY?.trim() || undefined,
     emailFrom: parsed.EMAIL_FROM,

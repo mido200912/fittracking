@@ -23,6 +23,10 @@ export class PlaylistsService {
     this.playlistRepo = playlistRepo;
   }
 
+  async listUserPlaylists(userId: string) {
+    return this.playlistRepo.listUserPlaylists(userId);
+  }
+
   async sharePlaylist(userId: string, playlistId: string) {
     const playlist = await this.playlistRepo.findPlaylistById(playlistId);
     if (!playlist || playlist.deletedAt !== null) {

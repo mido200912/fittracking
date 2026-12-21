@@ -11,8 +11,8 @@ import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 
 import com.kinetic.app.KineticApp;
+import com.kinetic.app.MainActivity;
 import com.kinetic.app.R;
-import com.kinetic.app.ui.main.MainActivity;
 
 public class ReminderReceiver extends BroadcastReceiver {
     public static final String EXTRA_TITLE = "reminder_title";

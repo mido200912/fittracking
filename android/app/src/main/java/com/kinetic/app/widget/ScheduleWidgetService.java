@@ -9,6 +9,7 @@ import com.kinetic.app.R;
 import com.kinetic.app.data.local.AppDatabase;
 import com.kinetic.app.data.local.DateUtils;
 import com.kinetic.app.data.local.entity.ScheduleEventEntity;
+import com.kinetic.app.data.prefs.TokenStore;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -53,9 +54,10 @@ public class ScheduleWidgetService extends RemoteViewsService {
         @Override
         public RemoteViews getViewAt(int position) {
             RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.item_widget_row);
+            boolean isAr = "ar".equals(new TokenStore(context).getLanguage());
             if (rows.isEmpty()) {
                 rv.setTextViewText(R.id.widget_row_time, "—");
-                rv.setTextViewText(R.id.widget_row_title, "أضف مواعيدك من الكالندر");
+                rv.setTextViewText(R.id.widget_row_title, isAr ? "أضف مواعيدك من الكالندر" : "Add schedule events in Calendar");
             } else {
                 ScheduleEventEntity ev = rows.get(position);
                 rv.setTextViewText(R.id.widget_row_time, ev.scheduledTime);

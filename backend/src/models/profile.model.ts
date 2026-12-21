@@ -28,6 +28,7 @@ export interface IUserProfile {
   dailyWaterMl: number;
   waterReminder: IWaterReminderConfig;
   language: 'ar' | 'en';
+  onboardingDone?: boolean;
   updatedAt: number;
 }
 
@@ -74,7 +75,8 @@ const userProfileSchema = new Schema<IUserProfile>(
     dailyFatG: { type: Number, default: 61 },
     dailyWaterMl: { type: Number, default: 2625 },
     waterReminder: { type: waterReminderSchema, default: () => ({}) },
-    language: { type: String, enum: ['ar', 'en'], default: 'ar' },
+    language: { type: String, enum: ['ar', 'en'], default: 'en' },
+    onboardingDone: { type: Boolean, default: false },
     updatedAt: { type: Number, default: () => Date.now() },
   },
   { versionKey: false },

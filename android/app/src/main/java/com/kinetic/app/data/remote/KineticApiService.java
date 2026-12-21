@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 
 import retrofit2.Call;
 import retrofit2.http.Body;
+import retrofit2.http.DELETE;
 import retrofit2.http.GET;
 import retrofit2.http.POST;
 import retrofit2.http.PUT;
@@ -12,23 +13,23 @@ import retrofit2.http.Query;
 
 public interface KineticApiService {
 
-    @POST("api/v1/auth/guest")
-    Call<JsonObject> guestSession(@Body JsonObject body);
-
-    @POST("api/v1/auth/refresh")
-    Call<JsonObject> refreshToken(@Body JsonObject body);
-
     @POST("api/v1/auth/register")
     Call<JsonObject> register(@Body JsonObject body);
 
     @POST("api/v1/auth/verify-otp")
     Call<JsonObject> verifyOtp(@Body JsonObject body);
 
+    @POST("api/v1/auth/resend-otp")
+    Call<JsonObject> resendOtp(@Body JsonObject body);
+
     @POST("api/v1/auth/login")
     Call<JsonObject> login(@Body JsonObject body);
 
-    @POST("api/v1/auth/google")
-    Call<JsonObject> googleSignIn(@Body JsonObject body);
+    @POST("api/v1/auth/google/exchange")
+    Call<JsonObject> exchangeGoogleCode(@Body JsonObject body);
+
+    @POST("api/v1/auth/refresh")
+    Call<JsonObject> refreshToken(@Body JsonObject body);
 
     @POST("api/v1/auth/forgot-password")
     Call<JsonObject> forgotPassword(@Body JsonObject body);
@@ -39,11 +40,20 @@ public interface KineticApiService {
     @POST("api/v1/auth/logout")
     Call<JsonObject> logout();
 
+    @DELETE("api/v1/auth/account")
+    Call<JsonObject> deleteAccount();
+
     @GET("api/v1/profile")
     Call<JsonObject> getProfile();
 
     @PUT("api/v1/profile")
     Call<JsonObject> updateProfile(@Body JsonObject body);
+
+    @POST("api/v1/sync/push")
+    Call<JsonObject> syncPush(@Body JsonObject body);
+
+    @GET("api/v1/sync/pull")
+    Call<JsonObject> syncPull(@Query("since") long sinceMs);
 
     @GET("api/v1/foods/search")
     Call<JsonObject> searchFoods(@Query("q") String query, @Query("limit") int limit);

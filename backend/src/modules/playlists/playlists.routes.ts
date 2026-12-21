@@ -18,6 +18,11 @@ export function createPlaylistsApiRouter(deps: {
 }): Router {
   const router = Router();
 
+  router.get('/', deps.requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+    const playlists = await deps.playlistsService.listUserPlaylists(req.auth!.userId);
+    res.status(200).json({ playlists });
+  });
+
   router.post('/:id/share', deps.requireAuth, async (req: AuthenticatedRequest, res: Response) => {
     const playlistId = String(req.params.id ?? '');
     const result = await deps.playlistsService.sharePlaylist(req.auth!.userId, playlistId);

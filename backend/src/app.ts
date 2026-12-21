@@ -37,6 +37,8 @@ export interface AppDependencies {
   googleVerifier?: GoogleTokenVerifier;
   aiFetchFn?: typeof fetch;
   externalFetchFn?: typeof fetch;
+  beforeRoutes?: (app: Express) => void;
+  beforeErrorHandler?: (app: Express) => void;
   extraMounts?: (ctx: {
     app: Express;
     env: AppEnv;
@@ -64,6 +66,7 @@ export function createApp(deps: AppDependencies = {}): Express {
     profileRepo: repos.profile,
     emailService,
     googleVerifier: deps.googleVerifier,
+    fetchFn: deps.externalFetchFn,
   });
 
   const foodExternal = new FoodExternalService(env.usdaApiKey, store, deps.externalFetchFn);
@@ -94,6 +97,10 @@ export function createApp(deps: AppDependencies = {}): Express {
   );
   app.use(express.json({ limit: '50kb' }));
   app.use(express.urlencoded({ extended: false, limit: '10kb' }));
+
+  if (deps.beforeRoutes) {
+    deps.beforeRoutes(app);
+  }
 
   app.get('/', (_req: Request, res: Response) => {
     res.status(200).json({ app: 'KINETIC API', status: 'ok' });
@@ -136,6 +143,10 @@ export function createApp(deps: AppDependencies = {}): Express {
       error: { code: 'NOT_FOUND', message: 'Route not found' },
     });
   });
+
+  if (deps.beforeErrorHandler) {
+    deps.beforeErrorHandler(app);
+  }
 
   app.use(errorMiddleware);
   return app;

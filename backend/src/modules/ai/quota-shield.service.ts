@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { KeyValueStore } from '../../config/store.js';
+import { batchStoreGet, type KeyValueStore } from '../../config/store.js';
 import { AppError } from '../../errors/app-error.js';
 
 export type QuotaBucket = 'PLAN' | 'QUICK' | 'WEEKLY';
@@ -60,20 +60,21 @@ export class QuotaShieldService {
     quick: QuotaUsage;
     weekly: QuotaUsage;
   }> {
-    const readBucket = async (bucket: QuotaBucket): Promise<QuotaUsage> => {
+    const buckets: QuotaBucket[] = ['PLAN', 'QUICK', 'WEEKLY'];
+    const rawVals = await batchStoreGet(
+      this.store,
+      buckets.map((b) => this.quotaKey(userId, b)),
+    );
+    const toUsage = (idx: number, bucket: QuotaBucket): QuotaUsage => {
       const cfg = BUCKET_LIMITS[bucket];
-      const usedRaw = await this.store.get(this.quotaKey(userId, bucket));
-      const used = usedRaw ? Number.parseInt(usedRaw, 10) : 0;
+      const used = rawVals[idx] ? Number.parseInt(rawVals[idx]!, 10) : 0;
       return { remaining: Math.max(0, cfg.limit - used), limit: cfg.limit };
     };
-
-    const [plan, quick, weekly] = await Promise.all([
-      readBucket('PLAN'),
-      readBucket('QUICK'),
-      readBucket('WEEKLY'),
-    ]);
-
-    return { plan, quick, weekly };
+    return {
+      plan: toUsage(0, 'PLAN'),
+      quick: toUsage(1, 'QUICK'),
+      weekly: toUsage(2, 'WEEKLY'),
+    };
   }
 
   async consumeBudget(userId: string, bucket: QuotaBucket): Promise<QuotaUsage> {

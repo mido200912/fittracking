@@ -93,7 +93,8 @@ export function createProfileRouter(deps: {
             endTime: '22:00',
             intervalMin: 120,
           },
-        language: body.language ?? existing?.language ?? 'ar',
+        language: body.language ?? existing?.language ?? 'en',
+        onboardingDone: true,
         updatedAt: Date.now(),
       });
 

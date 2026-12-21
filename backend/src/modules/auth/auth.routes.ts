@@ -4,10 +4,12 @@ import type { AuthenticatedRequest } from '../../middlewares/auth.middleware.js'
 import {
   forgotPasswordSchema,
   googleAuthSchema,
+  googleExchangeSchema,
   guestSessionSchema,
   loginSchema,
   refreshTokenSchema,
   registerSchema,
+  resendOtpSchema,
   resetPasswordSchema,
   verifyOtpSchema,
   webAccountDeletionSchema,
@@ -31,6 +33,11 @@ export function createAuthRouter(
     res.status(200).json(result);
   });
 
+  router.post('/resend-otp', validateBody(resendOtpSchema), async (req: Request, res: Response) => {
+    const result = await authService.resendVerificationOtp(req.body.email);
+    res.status(200).json(result);
+  });
+
   router.post('/login', validateBody(loginSchema), async (req: Request, res: Response) => {
     const result = await authService.login(req.body.email, req.body.password);
     res.status(200).json(result);
@@ -38,6 +45,53 @@ export function createAuthRouter(
 
   router.post('/google', validateBody(googleAuthSchema), async (req: Request, res: Response) => {
     const result = await authService.googleSignIn(req.body.idToken);
+    res.status(200).json(result);
+  });
+
+  router.get('/google/start', async (req: Request, res: Response) => {
+    const state = String(req.query.state ?? '');
+    const googleUrl = await authService.startGoogleWebOAuth(state);
+    res.redirect(302, googleUrl);
+  });
+
+  router.get('/google/callback', async (req: Request, res: Response) => {
+    const code = String(req.query.code ?? '');
+    const state = String(req.query.state ?? '');
+    if (!code || !state) {
+      res.status(400).type('html').send('<!doctype html><html><body style="font-family:sans-serif;background:#090c12;color:#f5f7fb;padding:32px;text-align:center"><h2>Sign-in cancelled</h2><p>Return to the KINETIC app to try again.</p></body></html>');
+      return;
+    }
+    const appDeepLink = await authService.handleGoogleWebCallback(code, state);
+    const safeLink = appDeepLink.replace(/"/g, '&quot;');
+    res
+      .status(200)
+      .type('html')
+      .send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="refresh" content="0;url=${safeLink}" />
+  <title>KINETIC — Returning to app</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #090c12; color: #f5f7fb; display:flex; align-items:center; justify-content:center; min-height:100vh; margin:0; padding:24px; text-align:center; }
+    .card { max-width:360px; background:#121722; border:1px solid #232d3f; border-radius:20px; padding:28px; }
+    a.btn { display:inline-block; margin-top:18px; padding:14px 28px; background:#ff6b2c; color:#fff; text-decoration:none; border-radius:14px; font-weight:700; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Signed in with Google</h2>
+    <p>Redirecting you back to KINETIC...</p>
+    <a class="btn" href="${safeLink}">Open KINETIC</a>
+  </div>
+  <script>window.location.replace(${JSON.stringify(appDeepLink)});</script>
+</body>
+</html>`);
+  });
+
+  router.post('/google/exchange', validateBody(googleExchangeSchema), async (req: Request, res: Response) => {
+    const result = await authService.exchangeGoogleCode(req.body.code);
     res.status(200).json(result);
   });
 

@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 import { isAllowedFreeOpenRouterModel, type AppEnv } from '../../config/env.js';
-import type { KeyValueStore } from '../../config/store.js';
+import { batchStoreGet, type KeyValueStore } from '../../config/store.js';
 import { AppError } from '../../errors/app-error.js';
 
 export type AiRoutePolicy = 'OPENROUTER_FIRST' | 'GROQ_FIRST';
@@ -31,7 +31,9 @@ export interface AiPoolStatus {
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const DEFAULT_TIMEOUT_MS = 25_000;
+const DEFAULT_TIMEOUT_MS = 14_000;
+const MAX_TOTAL_DEADLINE_MS = 22_000;
+const MAX_UPSTREAM_ATTEMPTS = 10;
 
 function secondsUntilNextUtcDay(): number {
   const now = new Date();
@@ -80,6 +82,8 @@ export class AiRouterService {
   private readonly store: KeyValueStore;
   private readonly fetchFn: typeof fetch;
   private openRouterCursor = 0;
+  private poolStatusCache: { value: AiPoolStatus; expiresAt: number } | null = null;
+  private cooldownSnapshotCache: { cooled: Set<string>; expiresAt: number } | null = null;
 
   constructor(env: AppEnv, store: KeyValueStore, fetchFn: typeof fetch = fetch) {
     this.env = env;
@@ -99,43 +103,70 @@ export class AiRouterService {
     return `ai:cd:groq:${slot}:${model}`;
   }
 
-  async getPoolStatus(): Promise<AiPoolStatus> {
-    let anyOrModelHealthy = false;
-    for (const model of this.env.openRouterFreeModels) {
-      const cd = await this.store.get(this.openRouterModelCooldownKey(model));
-      if (!cd) {
-        anyOrModelHealthy = true;
-        break;
-      }
-    }
+  private invalidateCooldownCaches(): void {
+    this.poolStatusCache = null;
+    this.cooldownSnapshotCache = null;
+  }
 
-    let openRouterHealthy = 0;
-    if (anyOrModelHealthy) {
-      for (let i = 0; i < this.env.openRouterKeys.length; i++) {
-        const cd = await this.store.get(this.openRouterKeyCooldownKey(i + 1));
-        if (!cd) openRouterHealthy++;
+  private async markCooldown(key: string, value: string, ttlSeconds: number): Promise<void> {
+    this.invalidateCooldownCaches();
+    await this.store.set(key, value, ttlSeconds);
+  }
+
+  private async getAllCooledKeys(): Promise<Set<string>> {
+    if (this.cooldownSnapshotCache && Date.now() < this.cooldownSnapshotCache.expiresAt) {
+      return new Set(this.cooldownSnapshotCache.cooled);
+    }
+    const keys: string[] = [
+      ...this.env.openRouterFreeModels.map((m) => this.openRouterModelCooldownKey(m)),
+      ...this.env.openRouterKeys.map((_, i) => this.openRouterKeyCooldownKey(i + 1)),
+    ];
+    for (let i = 0; i < this.env.groqKeys.length; i++) {
+      for (const model of this.env.groqModels) {
+        keys.push(this.groqSlotCooldownKey(i + 1, model));
       }
     }
+    const vals = await batchStoreGet(this.store, keys);
+    const cooled = new Set<string>();
+    keys.forEach((k, i) => {
+      if (vals[i]) cooled.add(k);
+    });
+    // Short 8s cache in non-test environments prevents redundant Upstash round-trips while keeping instant invalidation on writes
+    if (this.env.nodeEnv !== 'test') {
+      this.cooldownSnapshotCache = { cooled, expiresAt: Date.now() + 8_000 };
+    }
+    return new Set(cooled);
+  }
+
+  async getPoolStatus(): Promise<AiPoolStatus> {
+    if (this.env.nodeEnv !== 'test' && this.poolStatusCache && Date.now() < this.poolStatusCache.expiresAt) {
+      return this.poolStatusCache.value;
+    }
+    const cooled = await this.getAllCooledKeys();
+    const anyOrModelHealthy = this.env.openRouterFreeModels.some(
+      (m) => !cooled.has(this.openRouterModelCooldownKey(m)),
+    );
+    const openRouterHealthy = anyOrModelHealthy
+      ? this.env.openRouterKeys.filter((_, i) => !cooled.has(this.openRouterKeyCooldownKey(i + 1))).length
+      : 0;
 
     let groqHealthy = 0;
     for (let i = 0; i < this.env.groqKeys.length; i++) {
-      let anyModelHealthy = false;
-      for (const model of this.env.groqModels) {
-        const cd = await this.store.get(this.groqSlotCooldownKey(i + 1, model));
-        if (!cd) {
-          anyModelHealthy = true;
-          break;
-        }
+      if (this.env.groqModels.some((m) => !cooled.has(this.groqSlotCooldownKey(i + 1, m)))) {
+        groqHealthy++;
       }
-      if (anyModelHealthy) groqHealthy++;
     }
 
-    return {
+    const result: AiPoolStatus = {
       openRouterConfigured: this.env.openRouterKeys.length,
       openRouterHealthy,
       groqConfigured: this.env.groqKeys.length,
       groqHealthy,
     };
+    if (this.env.nodeEnv !== 'test') {
+      this.poolStatusCache = { value: result, expiresAt: Date.now() + 8_000 };
+    }
+    return result;
   }
 
   private async callChatEndpoint(
@@ -280,29 +311,30 @@ export class AiRouterService {
     return null;
   }
 
-  private async tryOpenRouterPool<T>(req: AiCompletionRequest<T>): Promise<AiCompletionResult<T> | null> {
+  private async tryOpenRouterPool<T>(
+    req: AiCompletionRequest<T>,
+    budget: { deadlineMs: number; attempts: number },
+  ): Promise<AiCompletionResult<T> | null> {
     const keys = this.env.openRouterKeys;
     if (keys.length === 0) return null;
 
     const totalKeys = keys.length;
     const startOffset = this.openRouterCursor % totalKeys;
+    const cooledAll = await this.getAllCooledKeys();
 
     for (let offset = 0; offset < totalKeys; offset++) {
+      if (Date.now() >= budget.deadlineMs || budget.attempts >= MAX_UPSTREAM_ATTEMPTS) return null;
       const idx = (startOffset + offset) % totalKeys;
       const slot = idx + 1;
       const apiKey = keys[idx];
-      if (!apiKey) continue;
-
-      if (await this.store.get(this.openRouterKeyCooldownKey(slot))) {
-        continue;
-      }
+      if (!apiKey || cooledAll.has(this.openRouterKeyCooldownKey(slot))) continue;
 
       let keyExhausted = false;
       for (const model of this.env.openRouterFreeModels) {
-        if (await this.store.get(this.openRouterModelCooldownKey(model))) {
-          continue;
-        }
+        if (Date.now() >= budget.deadlineMs || budget.attempts >= MAX_UPSTREAM_ATTEMPTS) return null;
+        if (cooledAll.has(this.openRouterModelCooldownKey(model))) continue;
 
+        budget.attempts++;
         const attempt = await this.callChatEndpoint(
           'openrouter',
           apiKey,
@@ -330,17 +362,17 @@ export class AiRouterService {
         }
 
         if (attempt.status === 401 || attempt.status === 403) {
-          await this.store.set(this.openRouterKeyCooldownKey(slot), 'DISABLED', 86_400);
+          const k = this.openRouterKeyCooldownKey(slot);
+          cooledAll.add(k);
+          await this.markCooldown(k, 'DISABLED', 86_400);
           keyExhausted = true;
           break;
         }
 
         if (attempt.status === 402) {
-          await this.store.set(
-            this.openRouterKeyCooldownKey(slot),
-            'COOLDOWN_DAILY',
-            secondsUntilNextUtcDay(),
-          );
+          const k = this.openRouterKeyCooldownKey(slot);
+          cooledAll.add(k);
+          await this.markCooldown(k, 'COOLDOWN_DAILY', secondsUntilNextUtcDay());
           keyExhausted = true;
           break;
         }
@@ -350,23 +382,23 @@ export class AiRouterService {
             attempt.bodyText,
           );
           if (isUpstreamModelLimit) {
-            // Only this upstream free model is congested — switch to next :free model on the SAME key
-            await this.store.set(this.openRouterModelCooldownKey(model), 'COOLDOWN_MODEL', 45);
+            const mk = this.openRouterModelCooldownKey(model);
+            cooledAll.add(mk);
+            await this.markCooldown(mk, 'COOLDOWN_MODEL', 45);
             continue;
           }
           const isDaily = /daily|rpd|per day/i.test(attempt.bodyText);
           const ttl = isDaily ? secondsUntilNextUtcDay() : attempt.retryAfterSeconds;
-          await this.store.set(
-            this.openRouterKeyCooldownKey(slot),
-            isDaily ? 'COOLDOWN_DAILY' : 'COOLDOWN_MINUTE',
-            ttl,
-          );
+          const k = this.openRouterKeyCooldownKey(slot);
+          cooledAll.add(k);
+          await this.markCooldown(k, isDaily ? 'COOLDOWN_DAILY' : 'COOLDOWN_MINUTE', ttl);
           keyExhausted = true;
           break;
         }
 
-        // Model-level outage (404/502/503/500): cool down this model briefly and try next :free model
-        await this.store.set(this.openRouterModelCooldownKey(model), 'COOLDOWN_MODEL', 90);
+        const mk = this.openRouterModelCooldownKey(model);
+        cooledAll.add(mk);
+        await this.markCooldown(mk, 'COOLDOWN_MODEL', 90);
       }
 
       if (keyExhausted) {
@@ -377,21 +409,27 @@ export class AiRouterService {
     return null;
   }
 
-  private async tryGroqPool<T>(req: AiCompletionRequest<T>): Promise<AiCompletionResult<T> | null> {
+  private async tryGroqPool<T>(
+    req: AiCompletionRequest<T>,
+    budget: { deadlineMs: number; attempts: number },
+  ): Promise<AiCompletionResult<T> | null> {
     const keys = this.env.groqKeys;
     if (keys.length === 0) return null;
 
+    const cooled = await this.getAllCooledKeys();
+
     for (let idx = 0; idx < keys.length; idx++) {
+      if (Date.now() >= budget.deadlineMs || budget.attempts >= MAX_UPSTREAM_ATTEMPTS) return null;
       const slot = idx + 1;
       const apiKey = keys[idx];
       if (!apiKey) continue;
 
       for (const model of this.env.groqModels) {
+        if (Date.now() >= budget.deadlineMs || budget.attempts >= MAX_UPSTREAM_ATTEMPTS) return null;
         const cdKey = this.groqSlotCooldownKey(slot, model);
-        if (await this.store.get(cdKey)) {
-          continue;
-        }
+        if (cooled.has(cdKey)) continue;
 
+        budget.attempts++;
         const attempt = await this.callChatEndpoint(
           'groq',
           apiKey,
@@ -418,14 +456,19 @@ export class AiRouterService {
         }
 
         if (attempt.status === 401 || attempt.status === 403) {
-          for (const m of this.env.groqModels) {
-            await this.store.set(this.groqSlotCooldownKey(slot, m), 'DISABLED', 86_400);
-          }
+          await Promise.all(
+            this.env.groqModels.map((m) => {
+              const k = this.groqSlotCooldownKey(slot, m);
+              cooled.add(k);
+              return this.markCooldown(k, 'DISABLED', 86_400);
+            }),
+          );
           break;
         }
 
         if (attempt.status === 402) {
-          await this.store.set(cdKey, 'COOLDOWN_DAILY', secondsUntilNextUtcDay());
+          cooled.add(cdKey);
+          await this.markCooldown(cdKey, 'COOLDOWN_DAILY', secondsUntilNextUtcDay());
           continue;
         }
         const isDaily = attempt.status === 429 && /daily|rpd|per day/i.test(attempt.bodyText);
@@ -434,7 +477,8 @@ export class AiRouterService {
           : attempt.status === 429
             ? attempt.retryAfterSeconds
             : 60;
-        await this.store.set(cdKey, isDaily ? 'COOLDOWN_DAILY' : 'COOLDOWN_SLOT', ttl);
+        cooled.add(cdKey);
+        await this.markCooldown(cdKey, isDaily ? 'COOLDOWN_DAILY' : 'COOLDOWN_SLOT', ttl);
       }
     }
 
@@ -444,12 +488,13 @@ export class AiRouterService {
   async completeJson<T>(req: AiCompletionRequest<T>): Promise<AiCompletionResult<T>> {
     const order: Array<'openrouter' | 'groq'> =
       req.routePolicy === 'GROQ_FIRST' ? ['groq', 'openrouter'] : ['openrouter', 'groq'];
+    const budget = { deadlineMs: Date.now() + MAX_TOTAL_DEADLINE_MS, attempts: 0 };
 
     for (const provider of order) {
       const result =
         provider === 'openrouter'
-          ? await this.tryOpenRouterPool(req)
-          : await this.tryGroqPool(req);
+          ? await this.tryOpenRouterPool(req, budget)
+          : await this.tryGroqPool(req, budget);
       if (result) {
         return result;
       }

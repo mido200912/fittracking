@@ -55,3 +55,11 @@ export const guestSessionSchema = z.object({
   deviceId: z.string().trim().min(8).max(120).optional(),
   name: z.string().trim().min(1).max(80).optional(),
 });
+
+export const resendOtpSchema = z.object({
+  email: safeEmail,
+});
+
+export const googleExchangeSchema = z.object({
+  code: z.string().trim().min(16).max(256),
+});
